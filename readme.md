@@ -1,7 +1,5 @@
 # gating
 
-Versión web (HTML + JavaScript, sin dependencias) del experimento de *gating* creado originalmente en PsychoPy.
-
 - `index.html`: el experimento. Los audios se cargan desde `primera_condicion/` y `segunda_condicion/`.
 - `resultados.html`: junta los CSV de todos los participantes y genera el Excel de resultados por grupo.
 
@@ -27,21 +25,10 @@ Versión web (HTML + JavaScript, sin dependencias) del experimento de *gating* c
 
 Los tiempos y textos se pueden cambiar en el bloque `CONFIG` al principio del `<script>` de `index.html`.
 
-### Enlaces para cada grupo
-
-Los campos del diálogo se pueden rellenar desde el enlace, así cada grupo recibe el suyo y no se equivoca de condición:
-
-```
-https://TU-USUARIO.github.io/gating/?grupo=Grupo%201&condicion=1
-https://TU-USUARIO.github.io/gating/?grupo=Grupo%202&condicion=2
-```
-
-(`%20` es un espacio. También admite `participant` y `session`.)
-
 ## Datos de cada participante
 
 Al terminar se **descarga** un CSV en el ordenador donde se ha hecho el experimento:
-`GRUPO_PARTICIPANTE_gating_condN_FECHA.csv`. Los alumnos te lo entregan (Moodle, carpeta compartida…).
+`GRUPO_PARTICIPANTE_gating_condN_FECHA.csv`.
 
 Una fila por ensayo:
 
@@ -56,15 +43,9 @@ Una fila por ensayo:
 | `key`, `rt` | tecla (`space`) y tiempo de respuesta en s desde el inicio del ensayo |
 | `routine_started`, `routine_stopped`, `sound_started`, `sound_stopped` | segundos desde el inicio del experimento (`sound_stopped` vacío si la respuesta cortó el audio) |
 
-Opcional: con [DataPipe](https://pipe.jspsych.org) los CSV se guardan solos en un proyecto de OSF en vez de descargarse
-(pon su *experiment ID* en `datapipeExperimentId` dentro de `CONFIG`). Si el envío falla, el CSV se descarga como respaldo.
-
-> No subas datos de participantes al repositorio: si es público, cualquiera puede verlos. El `.gitignore` ya excluye la carpeta `data/`.
-
 ## Resultados de todos los grupos (`resultados.html`)
 
-Abre `https://TU-USUARIO.github.io/gating/resultados.html`, arrastra todos los CSV (se pueden añadir en varias tandas)
-y pulsa **Descargar Excel**. Los archivos no salen de tu navegador.
+Abre `https://TU-USUARIO.github.io/gating/resultados.html` y pulsa **Descargar Excel**. 
 
 El Excel tiene tres hojas:
 
@@ -86,31 +67,10 @@ Cómo se puntúa:
 - Los grupos se juntan sin distinguir mayúsculas (`Grupo 1` y `grupo 1` son el mismo). Un mismo CSV cargado dos veces se ignora.
 - Acepta también CSV que se hayan abierto y vuelto a guardar con Excel (separador `;`).
 
-## Publicarlo en GitHub Pages
-
-1. Crea un repositorio nuevo en GitHub (p. ej. `gating`).
-2. Sube todo el contenido de esta carpeta: `index.html`, `resultados.html`, `readme.md`, `.gitignore`,
-   `primera_condicion/` y `segunda_condicion/`.
-3. En el repositorio: **Settings → Pages → Build and deployment → Source: Deploy from a branch**,
-   rama `main`, carpeta `/ (root)` → **Save**.
-4. Al cabo de un minuto estará en `https://TU-USUARIO.github.io/gating/`.
-
-## Probarlo en tu ordenador
-
-Abrir `index.html` con doble clic **no funciona**, y tampoco en vistas previas de archivos (por ejemplo, la de la app de Claude):
-en esos casos la página no sabe en qué carpeta está y no encuentra los audios. Arranca un servidor local en esta carpeta:
-
-```powershell
-python -m http.server 8000
-```
-
-y abre <http://localhost:8000> (experimento) o <http://localhost:8000/resultados.html> (resultados).
-`resultados.html` sí funciona abierta con doble clic.
 
 ## Notas
 
 - Pensado para ordenador con teclado y auriculares. Funciona en Chrome, Edge, Firefox y Safari recientes.
 - Los audios se precargan antes de poder pulsar OK, así que no hay retrasos de red durante los ensayos.
-- PsychoPy no aplica la ventana de Hamming a los sonidos cargados desde archivo, así que aquí tampoco: los mp3 suenan tal cual.
 - Para cambiar los estímulos, edita la lista `BLOCKS` de `index.html` (rutas de los mp3, una por ensayo) y, si cambian las
   palabras, también `WORDS` en `index.html` y en `resultados.html`.
