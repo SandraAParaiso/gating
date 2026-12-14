@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resultados · gating</title>
+<style>
+  :root { --fg: #1f2328; --muted: #5b6470; --line: #d8dce2; --soft: #f5f6f8; --accent: #2b5fb4; --warn: #9a6700; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--fg); background: #fff; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 34px 0 10px; }
+  .lead { color: var(--muted); margin: 0 0 20px; max-width: 80ch; }
+  #drop {
+    display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 30px 20px;
+    text-align: center; background: var(--soft); cursor: pointer; color: var(--muted);
+  }
+  #drop.over { border-color: var(--accent); background: #eef3fb; color: var(--fg); }
+  #drop strong { color: var(--fg); }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 14px 0; }
+  button { font: inherit; padding: 7px 16px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  #summary { color: var(--muted); }
+  #messages { margin: 6px 0 0; padding-left: 20px; color: var(--warn); font-size: 14px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table { border-collapse: collapse; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 9px; border-bottom: 1px solid var(--line); text-align: right; }
+  th { background: var(--soft); font-weight: 600; text-align: center; }
+  th.l, td.l { text-align: left; }
+  .w { border-left: 1px solid var(--line); }
+  tr.total td { font-weight: 650; background: #fafbfc; border-top: 2px solid var(--line); }
+  td.none { color: #a0a6ad; }
+  .small { font-size: 12px; color: var(--muted); }
+  .review { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .review section { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .review h3 { margin: 0 0 6px; font-size: 14px; }
+  .review label { display: flex; gap: 6px; align-items: baseline; font-size: 13px; }
+  .review label span.n { color: var(--muted); margin-left: auto; }
+  .empty { color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Resultados del experimento de gating</h1>
+  <p class="lead">
+    Añade los archivos CSV que descarga el experimento al terminar (uno por participante). Se pueden añadir en
+    varias tandas. Todo se procesa en este navegador: los archivos no se envían a ningún sitio.
+  </p>
+
+  <label id="drop" for="files">
+    <strong>Arrastra aquí los CSV</strong> o haz clic para elegirlos
+    <input id="files" type="file" accept=".csv,text/csv" multiple hidden>
+  </label>
+
+  <div class="bar">
+    <button id="download" class="primary" type="button" disabled>Descargar Excel</button>
+    <button id="clear" type="button" disabled>Vaciar</button>
+    <span id="summary">Ningún archivo cargado.</span>
+  </div>
+  <ul id="messages"></ul>
+
+  <div id="results"></div>
+
+  <h2>Cómo se calcula</h2>
+  <p class="lead">
+    Una respuesta es un acierto si coincide con la palabra sin tener en cuenta mayúsculas, tildes, espacios ni signos
+    (o si es una variante marcada como aceptada abajo). Para cada participante y palabra, el
+    <strong>tiempo de presentación</strong> es la duración más corta del audio con la que escribió bien la palabra (primer acierto).
+    Por grupo: <strong>media de personas que han identificado la palabra</strong> = personas con algún acierto / personas
+    del grupo, y <strong>tiempo de presentación promedio</strong> = media de esos tiempos entre quienes la identificaron
+    (vacío si nadie la identificó). La fila <strong>TOTAL</strong> junta a todos los participantes de la condición.
+  </p>
+
+  <div id="review-wrap" hidden>
+    <h2>Revisar respuestas no contadas como acierto</h2>
+    <p class="lead">
+      Respuestas distintas de la palabra correcta, con el número de veces que aparecen. Marca las que quieras aceptar
+      (por ejemplo, plurales o erratas) y los resultados se recalculan. La selección se recuerda en este navegador.
+    </p>
+    <div id="review" class="review"></div>
+  </div>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+ *  Palabras (en el orden de columnas del Excel) y condiciones
+ * ===================================================================== */
+const WORDS = [
+  { num: '02', word: 'naranja',  label: 'Naranja' },
+  { num: '03', word: 'limón',    label: 'Limón' },
+  { num: '04', word: 'pera',     label: 'Pera' },
+  { num: '01', word: 'canguro',  label: 'Canguro' },
+  { num: '05', word: 'pato',     label: 'Pato' },
+  { num: '06', word: 'bastón',   label: 'Bastón' },
+  { num: '07', word: 'columpio', label: 'Columpio' },
+  { num: '08', word: 'mapache',  label: 'Mapache' },
+  { num: '09', word: 'balanza',  label: 'Balanza' },
+  { num: '10', word: 'podio',    label: 'Podio' },
+  { num: '11', word: 'taburete', label: 'Taburete' },
+  { num: '12', word: 'zorro',    label: 'Zorro' },
+  { num: '13', word: 'barca',    label: 'Barca' },
+  { num: '14', word: 'granero',  label: 'Granero' },
+];
+const WORD_BY_NUM = Object.fromEntries(WORDS.map(w => [w.num, w]));
+
+const CONDITIONS = [
+  { id: '1', title: 'PRIMERA CONDICIÓN - Frutas' },
+  { id: '2', title: 'SEGUNDA CONDICIÓN - Animales' },
+];
+
+const STORE_KEY = 'gating-respuestas-aceptadas';
+
+/* =====================================================================
+ *  Estado
+ * ===================================================================== */
+const $ = id => document.getElementById(id);
+const trials = [];                 // { pkey, grupo, participant, date, cond, num, gate, response }
+const loadedKeys = new Set();      // participante|fecha|condición ya cargados
+let nFiles = 0;
+let accepted = loadAccepted();     // { num: Set(respuesta normalizada) }
+let lastResult = null;
+
+/* =====================================================================
+ *  Lectura de CSV
+ * ===================================================================== */
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const firstLine = text.slice(0, text.indexOf('\n') >>> 0);
+  const delim = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+      } else field += c;
+    } else if (c === '"') inQuotes = true;
+    else if (c === delim) { row.push(field); field = ''; }
+    else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (c !== '\r') field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(v => v.trim() !== ''));
+}
+
+const STIM_RE = /(primera|segunda)_condicion[\\/].*?(\d+)_[^_\\/]+_(\d+)\.mp3$/i;
+
+function ingest(fileName, text, messages) {
+  const rows = parseCSV(text);
+  if (!rows.length) { messages.push(`${fileName}: está vacío.`); return; }
+  const header = rows[0].map(h => h.trim());
+  const col = Object.fromEntries(header.map((h, i) => [h, i]));
+  if (!('stimulus' in col) || !('response' in col)) {
+    messages.push(`${fileName}: no parece un archivo de datos del experimento (faltan las columnas stimulus/response).`);
+    return;
+  }
+  const get = (r, k) => (k in col && r[col[k]] !== undefined ? String(r[col[k]]).trim() : '');
+
+  const fresh = new Map();   // pkey -> filas nuevas de este archivo
+  for (const r of rows.slice(1)) {
+    const m = STIM_RE.exec(get(r, 'stimulus'));
+    if (!m) continue;
+    const cond = m[1].toLowerCase() === 'primera' ? '1' : '2';
+    const participant = get(r, 'participant') || fileName;
+    const date = get(r, 'date');
+    const pkey = `${participant}|${date}|${cond}`;
+    if (loadedKeys.has(pkey)) continue;
+    if (!fresh.has(pkey)) fresh.set(pkey, []);
+    fresh.get(pkey).push({
+      pkey, cond, participant, date,
+      grupo: get(r, 'grupo') || '(sin grupo)',
+      num: m[2].padStart(2, '0'),
+      gate: Number(m[3]),
+      response: get(r, 'response'),
+    });
+  }
+  if (!fresh.size) {
+    messages.push(`${fileName}: ya estaba cargado o no tiene ensayos.`);
+    return;
+  }
+  for (const [pkey, list] of fresh) { loadedKeys.add(pkey); trials.push(...list); }
+  nFiles++;
+}
+
+/* =====================================================================
+ *  Puntuación
+ * ===================================================================== */
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const TARGET = Object.fromEntries(WORDS.map(w => [w.num, norm(w.word)]));
+
+function isCorrect(num, response) {
+  const n = norm(response);
+  return n !== '' && (n === TARGET[num] || (accepted[num] && accepted[num].has(n)));
+}
+
+const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const groupKey = g => g.trim().toLowerCase().replace(/\s+/g, ' ');
+const natural = (a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' });
+
+function compute() {
+  // participantes
+  const people = new Map();
+  for (const t of trials) {
+    let p = people.get(t.pkey);
+    if (!p) people.set(t.pkey, p = { pkey: t.pkey, grupo: t.grupo, participant: t.participant, date: t.date, cond: t.cond, words: {} });
+    const w = p.words[t.num] || (p.words[t.num] = { heard: true, first: null });
+    if (isCorrect(t.num, t.response) && (w.first === null || t.gate < w.first)) w.first = t.gate;
+  }
+
+  const result = { conditions: [], people: [...people.values()] };
+  result.people.sort((a, b) => a.cond.localeCompare(b.cond) || natural(a.grupo, b.grupo) || natural(a.participant, b.participant));
+
+  for (const c of CONDITIONS) {
+    const members = result.people.filter(p => p.cond === c.id);
+    const groups = new Map();
+    for (const p of members) {
+      const k = groupKey(p.grupo);
+      if (!groups.has(k)) groups.set(k, { name: p.grupo, members: [] });
+      groups.get(k).members.push(p);
+    }
+    const summarize = list => WORDS.map(w => {
+      const heard = list.filter(p => p.words[w.num]);
+      const times = heard.map(p => p.words[w.num].first).filter(x => x !== null);
+      return { n: heard.length, k: times.length, mean: mean(times) };
+    });
+    const rows = [...groups.values()]
+      .sort((a, b) => natural(a.name, b.name))
+      .map(g => ({ name: g.name, members: g.members, cells: summarize(g.members) }));
+    result.conditions.push({ ...c, rows, total: { members, cells: summarize(members) } });
+  }
+  return result;
+}
+
+/* =====================================================================
+ *  Vista en la página
+ * ===================================================================== */
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const fmt = (x, d) => x === null ? '' : x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+function renderTables(result) {
+  let html = '';
+  for (const c of result.conditions) {
+    html += `<h2>${esc(c.title)}</h2>`;
+    if (!c.rows.length) { html += '<p class="empty">Sin datos de esta condición.</p>'; continue; }
+    html += '<div class="table-wrap"><table><thead><tr><th class="l" rowspan="2">Grupo</th><th rowspan="2">N</th>';
+    html += WORDS.map(w => `<th class="w" colspan="2">${esc(w.label)}</th>`).join('');
+    html += '</tr><tr>' + WORDS.map(() => '<th class="w">Identif.</th><th>ms</th>').join('') + '</tr></thead><tbody>';
+    const line = (name, n, cells, cls) => {
+      let tr = `<tr class="${cls}"><td class="l">${esc(name)}</td><td>${n}</td>`;
+      for (const x of cells) {
+        tr += x.n ? `<td class="w" title="${x.k} de ${x.n}">${fmt(x.k / x.n, 2)} <span class="small">(${x.k}/${x.n})</span></td>`
+                  : '<td class="w none">—</td>';
+        tr += x.mean === null ? '<td class="none">—</td>' : `<td>${fmt(x.mean, 1)}</td>`;
+      }
+      return tr + '</tr>';
+    };
+    for (const g of c.rows) html += line(g.name, g.members.length, g.cells, '');
+    html += line('TOTAL', c.total.members.length, c.total.cells, 'total');
+    html += '</tbody></table></div>';
+  }
+  $('results').innerHTML = html;
+}
+
+function renderReview() {
+  const wrong = {};
+  for (const t of trials) {
+    const n = norm(t.response);
+    if (!n || n === TARGET[t.num]) continue;
+    const bucket = wrong[t.num] || (wrong[t.num] = new Map());
+    const e = bucket.get(n) || { raw: t.response.trim(), count: 0 };
+    e.count++;
+    bucket.set(n, e);
+  }
+  let html = '';
+  for (const w of WORDS) {
+    const list = [...(wrong[w.num] || new Map()).entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+    html += `<section><h3>${esc(w.label)}</h3>`;
+    if (!list.length) html += '<p class="empty small">Ninguna</p>';
+    for (const [n, e] of list) {
+      const on = accepted[w.num] && accepted[w.num].has(n) ? ' checked' : '';
+      html += `<label><input type="checkbox" data-num="${w.num}" data-norm="${esc(n)}"${on}> ${esc(e.raw)} <span class="n">×${e.count}</span></label>`;
+    }
+    html += '</section>';
+  }
+  $('review').innerHTML = html;
+  $('review-wrap').hidden = !trials.length;
+}
+
+function refresh(messages = []) {
+  lastResult = trials.length ? compute() : null;
+  const nPeople = lastResult ? lastResult.people.length : 0;
+  const nGroups = lastResult ? new Set(lastResult.people.map(p => p.cond + '|' + groupKey(p.grupo))).size : 0;
+  $('summary').textContent = trials.length
+    ? `${nFiles} archivo(s) · ${nPeople} participante(s) · ${nGroups} grupo(s)`
+    : 'Ningún archivo cargado.';
+  $('download').disabled = $('clear').disabled = !trials.length;
+  $('messages').innerHTML = messages.map(m => `<li>${esc(m)}</li>`).join('');
+  if (lastResult) renderTables(lastResult); else $('results').innerHTML = '';
+  renderReview();
+}
+
+/* =====================================================================
+ *  Respuestas aceptadas (se guardan en el navegador)
+ * ===================================================================== */
+function loadAccepted() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, new Set(v)]));
+  } catch (e) { return {}; }
+}
+function saveAccepted() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries(Object.entries(accepted).map(([k, v]) => [k, [...v]]))));
+  } catch (e) { /* sin almacenamiento */ }
+}
+$('review').addEventListener('change', e => {
+  const cb = e.target;
+  if (!cb.matches('input[type=checkbox]')) return;
+  const set = accepted[cb.dataset.num] || (accepted[cb.dataset.num] = new Set());
+  if (cb.checked) set.add(cb.dataset.norm); else set.delete(cb.dataset.norm);
+  saveAccepted();
+  lastResult = compute();
+  renderTables(lastResult);
+});
+
+/* =====================================================================
+ *  Excel (.xlsx) sin librerías: SpreadsheetML + ZIP sin compresión
+ * ===================================================================== */
+const S = { normal: 0, bold: 1, title: 2, header: 3, prop: 4, ms: 5, boldProp: 6, boldMs: 7, word: 8 };
+
+const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
+<fonts count="3">
+<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>
+<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>
+<font><b/><sz val="13"/><name val="Calibri"/><family val="2"/></font>
+</fonts>
+<fills count="3">
+<fill><patternFill patternType="none"/></fill>
+<fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF7"/><bgColor indexed="64"/></patternFill></fill>
+</fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="9">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="2" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+function colName(i) {
+  let s = '';
+  for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+}
+const xmlEsc = s => String(s)
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// sheet = { name, rows: [[{v, f?, s?} | null]], merges: ['A1:C1'], cols: [ancho], heights: {fila0: alto}, freeze: nFilas }
+function sheetXML(sheet) {
+  let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">';
+  if (sheet.freeze) {
+    x += `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${sheet.freeze}" topLeftCell="A${sheet.freeze + 1}" ` +
+         'activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+  }
+  if (sheet.cols && sheet.cols.length) {
+    x += '<cols>' + sheet.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
+  }
+  x += '<sheetData>';
+  sheet.rows.forEach((row, r) => {
+    if (!row) return;
+    const ht = sheet.heights && sheet.heights[r] ? ` ht="${sheet.heights[r]}" customHeight="1"` : '';
+    let cells = '';
+    row.forEach((c, ci) => {
+      if (!c) return;
+      const ref = colName(ci) + (r + 1);
+      const s = c.s ? ` s="${c.s}"` : '';
+      if (c.f !== undefined) cells += `<c r="${ref}"${s}><f>${xmlEsc(c.f)}</f><v>${c.v}</v></c>`;
+      else if (typeof c.v === 'number' && Number.isFinite(c.v)) cells += `<c r="${ref}"${s}><v>${c.v}</v></c>`;
+      else if (c.v === null || c.v === undefined || c.v === '') { if (c.s) cells += `<c r="${ref}"${s}/>`; }
+      else cells += `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
+    });
+    if (cells || ht) x += `<row r="${r + 1}"${ht}>${cells}</row>`;
+  });
+  x += '</sheetData>';
+  if (sheet.merges && sheet.merges.length) {
+    x += `<mergeCells count="${sheet.merges.length}">` + sheet.merges.map(m => `<mergeCell ref="${m}"/>`).join('') + '</mergeCells>';
+  }
+  return x + '</worksheet>';
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function zipStore(entries) {          // entries: [{ name, text }]
+  const enc = new TextEncoder();
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = enc.encode(e.name), data = enc.encode(e.text), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+    h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, dosTime, true); c.setUint16(14, dosDate, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint16(30, 0, true); c.setUint16(32, 0, true); c.setUint16(34, 0, true); c.setUint16(36, 0, true);
+    c.setUint32(38, 0, true); c.setUint32(42, offset, true);
+    central.push(new Uint8Array(c.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((s, a) => s + a.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true);
+  end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true); end.setUint16(20, 0, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)],
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function buildXLSX(sheets) {
+  const n = sheets.length;
+  const entries = [
+    { name: '[Content_Types].xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
+      '</Types>' },
+    { name: '_rels/.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>' },
+    { name: 'xl/workbook.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      sheets.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') +
+      '</sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+      `<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+      '</Relationships>' },
+    { name: 'xl/styles.xml', text: STYLES_XML },
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, text: sheetXML(s) })),
+  ];
+  return zipStore(entries);
+}
+
+/* ---- Hojas del Excel ---- */
+const cell = (v, s, f) => (f === undefined ? { v, s } : { v, s, f });
+const round = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
+
+function resultsSheet(result) {
+  const rows = [], merges = [], heights = {};
+  const FIRST = 3;                                          // columna D: primera palabra
+  for (const c of result.conditions) {
+    const top = rows.length;
+    // fila del título
+    rows.push([cell(c.title, S.title)]);
+    merges.push(`A${top + 1}:C${top + 1}`);
+    // fila de palabras
+    const words = [];
+    WORDS.forEach((w, i) => {
+      const col = FIRST + 2 * i;
+      words[col] = cell(w.label, S.word);
+      words[col + 1] = cell('', S.word);
+      merges.push(`${colName(col)}${top + 2}:${colName(col + 1)}${top + 2}`);
+    });
+    rows.push(words);
+    // cabeceras
+    const head = [cell('Grupo', S.header), cell('Nº de participantes', S.header), cell('Participantes', S.header)];
+    WORDS.forEach(() => head.push(
+      cell('Media de personas que han identificado la palabra', S.header),
+      cell('Tiempo de presentación promedio (ms)', S.header)));
+    rows.push(head);
+    heights[top + 2] = 48;
+
+    const line = (name, members, cells, bold) => {
+      const r = [cell(name, bold ? S.bold : 0), cell(members.length, bold ? S.bold : 0),
+                 cell(bold ? '' : members.map(p => p.participant).join(', '))];
+      for (const x of cells) {
+        r.push(x.n ? cell(x.k / x.n, bold ? S.boldProp : S.prop, `${x.k}/${x.n}`) : cell(''));
+        r.push(x.mean === null ? cell('') : cell(round(x.mean, 2), bold ? S.boldMs : S.ms));
+      }
+      return r;
+    };
+    if (!c.rows.length) rows.push([cell('Sin datos')]);
+    for (const g of c.rows) rows.push(line(g.name, g.members, g.cells, false));
+    if (c.rows.length) rows.push(line('TOTAL', c.total.members, c.total.cells, true));
+    rows.push(null, null);
+  }
+  const cols = [18, 13, 28, ...WORDS.flatMap(() => [15, 15])];
+  return { name: 'Resultados', rows, merges, heights, cols };
+}
+
+function participantsSheet(result) {
+  const head = ['Grupo', 'Participante', 'Condición', 'Fecha'].map(h => cell(h, S.header));
+  WORDS.forEach(w => head.push(cell(`${w.label} identificada`, S.header), cell(`${w.label} tiempo (ms)`, S.header)));
+  const rows = [head];
+  for (const p of result.people) {
+    const r = [cell(p.grupo), cell(p.participant), cell(Number(p.cond)), cell(p.date)];
+    for (const w of WORDS) {
+      const x = p.words[w.num];
+      r.push(x ? cell(x.first === null ? 0 : 1) : cell(''));
+      r.push(x && x.first !== null ? cell(x.first) : cell(''));
+    }
+    rows.push(r);
+  }
+  return { name: 'Participantes', rows, heights: { 0: 32 }, freeze: 1, cols: [16, 14, 10, 22, ...WORDS.flatMap(() => [12, 12])] };
+}
+
+function responsesSheet() {
+  const head = ['Grupo', 'Participante', 'Condición', 'Fecha', 'Palabra', 'Duración (ms)', 'Respuesta', 'Acierto'].map(h => cell(h, S.header));
+  const sorted = [...trials].sort((a, b) => a.cond.localeCompare(b.cond) || natural(a.grupo, b.grupo) ||
+    natural(a.participant, b.participant) || a.num.localeCompare(b.num) || a.gate - b.gate);
+  const rows = [head, ...sorted.map(t => [
+    cell(t.grupo), cell(t.participant), cell(Number(t.cond)), cell(t.date),
+    cell(WORD_BY_NUM[t.num] ? WORD_BY_NUM[t.num].word : t.num), cell(t.gate),
+    cell(t.response), cell(isCorrect(t.num, t.response) ? 1 : 0),
+  ])];
+  return { name: 'Respuestas', rows, freeze: 1, cols: [16, 14, 10, 22, 12, 13, 22, 9] };
+}
+
+function workbookBlob() {
+  const result = compute();
+  return buildXLSX([resultsSheet(result), participantsSheet(result), responsesSheet()]);
+}
+
+/* =====================================================================
+ *  Interfaz
+ * ===================================================================== */
+async function addFiles(fileList) {
+  const messages = [];
+  for (const f of fileList) {
+    if (!/\.csv$/i.test(f.name)) { messages.push(`${f.name}: no es un archivo .csv.`); continue; }
+    try { ingest(f.name, await f.text(), messages); }
+    catch (err) { messages.push(`${f.name}: no se pudo leer (${err.message}).`); }
+  }
+  refresh(messages);
+}
+
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+$('files').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+
+$('download').addEventListener('click', () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(workbookBlob());
+  a.download = `Resultados gating ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
+
+$('clear').addEventListener('click', () => {
+  trials.length = 0;
+  loadedKeys.clear();
+  nFiles = 0;
+  refresh();
+});
+
+refresh();
+
+// para depuración desde la consola
+window.resultados = { addFiles, compute, workbookBlob, trials };
+})();
+</script>
+</body>
+</html>
