@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gating</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #808080;            /* color [0,0,0] de PsychoPy (gris medio) */
+    color: #fff;
+    font-family: "Open Sans", Arial, Helvetica, sans-serif;
+  }
+  body.running { cursor: none; }
+
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; }
+  .screen.on { display: flex; }
+  .hidden { visibility: hidden; }
+
+  /* Unidades 'height' de PsychoPy: 1 = alto de la pantalla = 100vh */
+  #text-stim {                      /* TextStim: height 0.05, wrapWidth por defecto 1 */
+    font-size: 5vh; line-height: 1.2; max-width: 100vh;
+    text-align: center; white-space: pre-line;
+  }
+  #fixation {                       /* ShapeStim 'cross', size 0.1 x 0.1 */
+    position: absolute; left: 50%; top: 50%;
+    width: 10vh; height: 10vh; transform: translate(-50%, -50%);
+  }
+  #textbox {                        /* TextBox2: size 0.5 x 0.5, letterHeight 0.05 */
+    position: absolute; left: 50%; top: 50%;
+    width: 50vh; height: 50vh; transform: translate(-50%, -50%);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #response {
+    width: 100%; padding: 0; border: 0; outline: 0; background: transparent;
+    color: #fff; caret-color: #fff; text-align: center;
+    font: 5vh Arial, Helvetica, sans-serif;
+  }
+  #response::placeholder { color: rgba(255, 255, 255, .5); }
+
+  /* Diálogo inicial (equivalente a gui.DlgFromDict) */
+  .dlg {
+    width: min(360px, 92vw); padding: 20px 22px;
+    background: #f2f2f2; color: #222; border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .dlg h1 { margin: 0 0 14px; font-size: 17px; font-weight: 600; }
+  .dlg label { display: grid; grid-template-columns: 95px 1fr; align-items: center; gap: 8px; margin: 8px 0; }
+  .dlg input, .dlg select { font: inherit; padding: 5px 7px; border: 1px solid #aaa; border-radius: 4px; background: #fff; color: #222; }
+  .dlg .status { margin: 14px 0 0; font-size: 13px; color: #555; min-height: 1.4em; }
+  .dlg .status.error { color: #b00020; white-space: pre-line; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; }
+  .dlg .foot { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid #ddd; font-size: 13px; text-align: right; }
+  .dlg .foot a { color: #2b5fb4; text-decoration: none; }
+  .dlg .foot a:hover { text-decoration: underline; }
+  .dlg .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .dlg button { font: inherit; padding: 6px 16px; border-radius: 4px; border: 1px solid #999; background: #fff; color: #222; cursor: pointer; }
+  .dlg button[type=submit] { background: #2b5fb4; border-color: #2b5fb4; color: #fff; }
+  .dlg button:disabled { opacity: .5; cursor: default; }
+
+  #screen-end { flex-direction: column; gap: 2vh; padding: 0 5vw; text-align: center; }
+  #end-title { margin: 0; font-size: 4vh; font-weight: 600; }
+  #end-msg { margin: 0; font-size: 2.4vh; max-width: 80vh; }
+  #end-download {
+    font: 2.2vh system-ui, sans-serif; padding: .6em 1.4em; border-radius: 6px;
+    border: 1px solid #fff; background: transparent; color: #fff; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<noscript><p style="padding:2em">Este experimento necesita JavaScript.</p></noscript>
+
+<!-- Diálogo de inicio -->
+<div id="screen-dialog" class="screen on">
+  <form id="dlg" class="dlg" autocomplete="off">
+    <h1>gating</h1>
+    <label>grupo <input id="grupo" name="grupo" required></label>
+    <label>condición
+      <select id="condicion" name="condicion" required>
+        <option value="" selected disabled>Elija…</option>
+        <option value="1">1 – Frutas</option>
+        <option value="2">2 – Animales</option>
+      </select>
+    </label>
+    <label>participant <input id="participant" name="participant" required></label>
+    <label>session <input id="session" name="session"></label>
+    <p id="load-status" class="status">Cargando estímulos…</p>
+    <div class="buttons">
+      <button type="button" id="cancel">Cancelar</button>
+      <button type="submit" id="ok" disabled>OK</button>
+    </div>
+    <p class="foot"><a href="resultados.html" target="_blank" rel="noopener">Análisis de resultados →</a></p>
+  </form>
+</div>
+
+<!-- Instrucciones / Agradecimientos -->
+<div id="screen-text" class="screen"><div id="text-stim"></div></div>
+
+<!-- Ensayo: cruz + sonido + caja de texto -->
+<div id="screen-trial" class="screen">
+  <svg id="fixation" viewBox="-0.5 -0.5 1 1" aria-hidden="true">
+    <!-- vértices 'cross' de PsychoPy -->
+    <polygon fill="#fff" points="-0.1,-0.5 0.1,-0.5 0.1,-0.1 0.5,-0.1 0.5,0.1 0.1,0.1 0.1,0.5 -0.1,0.5 -0.1,0.1 -0.5,0.1 -0.5,-0.1 -0.1,-0.1"/>
+  </svg>
+  <div id="textbox" class="hidden">
+    <input id="response" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+  </div>
+</div>
+
+<!-- Fin -->
+<div id="screen-end" class="screen">
+  <p id="end-title"></p>
+  <p id="end-msg"></p>
+  <button id="end-download" type="button" hidden>Descargar de nuevo los datos</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+ *  CONFIGURACIÓN  (valores del experimento original de PsychoPy)
+ * ===================================================================== */
+const CONFIG = {
+  expName: 'gating',
+
+  instructionsText: 'Escriba la palabra que crea que se está pronunciando',
+  instructionsSecs: 1.0,           // rutina "Instrucciones"
+
+  thanksText: '¡Gracias por participar! :)',
+  thanksSecs: 1.0,                 // rutina "Agradecimientos"
+
+  fixationSecs: 0.1,               // cruz (polygon): 0 – 0.1 s
+  textboxOnsetSecs: 0.1,           // caja de texto: aparece a los 0.1 s
+  placeholder: 'Type here...',     // texto de ayuda de la caja (como en PsychoPy)
+
+  fullscreen: true,                // "Full-screen window" = True
+
+  // Guardado de datos:
+  //  - vacío ('')  -> al terminar se descarga un CSV en el ordenador donde se hace el experimento
+  //  - ID de DataPipe (https://pipe.jspsych.org) -> los datos se envían a tu proyecto de OSF
+  datapipeExperimentId: '',
+
+  // Cada participante hace UNA condición, elegida en el diálogo inicial (o con ?condicion=1 / 2 en el enlace)
+  conditions: {
+    '1': { name: 'Frutas',   blocks: ['trials', 'trials_2'] },     // primera_condicion
+    '2': { name: 'Animales', blocks: ['trials_3', 'trials_4'] },   // segunda_condicion
+  },
+};
+
+// Palabra completa de cada ítem (número del nombre del archivo)
+const WORDS = {
+  '01': 'canguro', '02': 'naranja', '03': 'limón', '04': 'pera', '05': 'pato',
+  '06': 'bastón', '07': 'columpio', '08': 'mapache', '09': 'balanza', '10': 'podio',
+  '11': 'taburete', '12': 'zorro', '13': 'barca', '14': 'granero',
+};
+
+/* =====================================================================
+ *  BLOQUES  (generado a partir de los .xlsx de PsychoPy)
+ *  Condición 1: trials -> trials_2      Condición 2: trials_3 -> trials_4
+ *  Cada bucle: nReps = 1, método 'random'
+ * ===================================================================== */
+const BLOCKS = [
+  {
+    loop: 'trials', routine: 'primera_condicion_frutas', condVar: 'frutas', conditionsFile: 'frutas.xlsx',
+    stimuli: [
+      'primera_condicion/frutas/02_Naranj_200.mp3',
+      'primera_condicion/frutas/02_Naranj_250.mp3',
+      'primera_condicion/frutas/02_Naranj_300.mp3',
+      'primera_condicion/frutas/02_Naranj_350.mp3',
+      'primera_condicion/frutas/02_Naranj_420.mp3',
+      'primera_condicion/frutas/03_Limon_200.mp3',
+      'primera_condicion/frutas/03_Limon_250.mp3',
+      'primera_condicion/frutas/03_Limon_290.mp3',
+      'primera_condicion/frutas/04_Pera_140.mp3',
+      'primera_condicion/frutas/04_Pera_180.mp3',
+    ],
+  },
+  {
+    loop: 'trials_2', routine: 'primera_condicion_otros', condVar: 'otros', conditionsFile: 'primera_condicion.xlsx',
+    stimuli: [
+      'primera_condicion/otros/01_Cang_200.mp3',
+      'primera_condicion/otros/01_Cang_250.mp3',
+      'primera_condicion/otros/01_Cang_320.mp3',
+      'primera_condicion/otros/05_Pato_140.mp3',
+      'primera_condicion/otros/05_Pato_180.mp3',
+      'primera_condicion/otros/06_Baston_200.mp3',
+      'primera_condicion/otros/06_Baston_250.mp3',
+      'primera_condicion/otros/06_Baston_300.mp3',
+      'primera_condicion/otros/06_Baston_350.mp3',
+      'primera_condicion/otros/06_Baston_400.mp3',
+      'primera_condicion/otros/07_Columpio_200.mp3',
+      'primera_condicion/otros/07_Columpio_250.mp3',
+      'primera_condicion/otros/07_Columpio_300.mp3',
+      'primera_condicion/otros/07_Columpio_350.mp3',
+      'primera_condicion/otros/07_Columpio_400.mp3',
+      'primera_condicion/otros/07_Columpio_450.mp3',
+      'primera_condicion/otros/07_Columpio_500.mp3',
+      'primera_condicion/otros/08_Mapache_200.mp3',
+      'primera_condicion/otros/08_Mapache_250.mp3',
+      'primera_condicion/otros/08_Mapache_300.mp3',
+      'primera_condicion/otros/08_Mapache_350.mp3',
+      'primera_condicion/otros/08_Mapache_400.mp3',
+      'primera_condicion/otros/08_Mapache_440.mp3',
+      'primera_condicion/otros/09_Balanza_200.mp3',
+      'primera_condicion/otros/09_Balanza_250.mp3',
+      'primera_condicion/otros/09_Balanza_300.mp3',
+      'primera_condicion/otros/09_Balanza_350.mp3',
+      'primera_condicion/otros/09_Balanza_400.mp3',
+      'primera_condicion/otros/09_Balanza_460.mp3',
+      'primera_condicion/otros/10_Podio_150.mp3',
+      'primera_condicion/otros/10_Podio_180.mp3',
+      'primera_condicion/otros/10_Podio_220.mp3',
+      'primera_condicion/otros/11_Taburete_200.mp3',
+      'primera_condicion/otros/11_Taburete_250.mp3',
+      'primera_condicion/otros/11_Taburete_300.mp3',
+      'primera_condicion/otros/11_Taburete_350.mp3',
+      'primera_condicion/otros/11_Taburete_400.mp3',
+      'primera_condicion/otros/11_Taburete_440.mp3',
+      'primera_condicion/otros/12_Zorro_160.mp3',
+      'primera_condicion/otros/12_Zorro_190.mp3',
+      'primera_condicion/otros/12_Zorro_220.mp3',
+      'primera_condicion/otros/13_Barca_200.mp3',
+      'primera_condicion/otros/13_Barca_250.mp3',
+      'primera_condicion/otros/13_Barca_300.mp3',
+      'primera_condicion/otros/13_Barca_340.mp3',
+      'primera_condicion/otros/13_Barca_360.mp3',
+      'primera_condicion/otros/14_Granero_200.mp3',
+      'primera_condicion/otros/14_Granero_250.mp3',
+      'primera_condicion/otros/14_Granero_300.mp3',
+      'primera_condicion/otros/14_Granero_340.mp3',
+      'primera_condicion/otros/14_Granero_360.mp3',
+    ],
+  },
+  {
+    loop: 'trials_3', routine: 'segunda_condicion_animales', condVar: 'animales', conditionsFile: 'animales.xlsx',
+    stimuli: [
+      'segunda_condicion/animales/01_Cang_200.mp3',
+      'segunda_condicion/animales/01_Cang_250.mp3',
+      'segunda_condicion/animales/01_Cang_320.mp3',
+      'segunda_condicion/animales/05_Pato_140.mp3',
+      'segunda_condicion/animales/05_Pato_180.mp3',
+      'segunda_condicion/animales/08_Mapache_200.mp3',
+      'segunda_condicion/animales/08_Mapache_250.mp3',
+      'segunda_condicion/animales/08_Mapache_300.mp3',
+      'segunda_condicion/animales/08_Mapache_350.mp3',
+      'segunda_condicion/animales/08_Mapache_400.mp3',
+      'segunda_condicion/animales/08_Mapache_440.mp3',
+      'segunda_condicion/animales/12_Zorro_160.mp3',
+      'segunda_condicion/animales/12_Zorro_190.mp3',
+      'segunda_condicion/animales/12_Zorro_220.mp3',
+    ],
+  },
+  {
+    loop: 'trials_4', routine: 'segunda_condicion_otros', condVar: 'otro', conditionsFile: 'segunda_condicion.xlsx',
+    stimuli: [
+      'segunda_condicion/otros/02_Naranj_200.mp3',
+      'segunda_condicion/otros/02_Naranj_250.mp3',
+      'segunda_condicion/otros/02_Naranj_300.mp3',
+      'segunda_condicion/otros/02_Naranj_350.mp3',
+      'segunda_condicion/otros/02_Naranj_420.mp3',
+      'segunda_condicion/otros/03_Limon_200.mp3',
+      'segunda_condicion/otros/03_Limon_250.mp3',
+      'segunda_condicion/otros/03_Limon_290.mp3',
+      'segunda_condicion/otros/04_Pera_140.mp3',
+      'segunda_condicion/otros/04_Pera_180.mp3',
+      'segunda_condicion/otros/06_Baston_200.mp3',
+      'segunda_condicion/otros/06_Baston_250.mp3',
+      'segunda_condicion/otros/06_Baston_300.mp3',
+      'segunda_condicion/otros/06_Baston_350.mp3',
+      'segunda_condicion/otros/06_Baston_400.mp3',
+      'segunda_condicion/otros/07_Columpio_200.mp3',
+      'segunda_condicion/otros/07_Columpio_250.mp3',
+      'segunda_condicion/otros/07_Columpio_300.mp3',
+      'segunda_condicion/otros/07_Columpio_350.mp3',
+      'segunda_condicion/otros/07_Columpio_400.mp3',
+      'segunda_condicion/otros/07_Columpio_450.mp3',
+      'segunda_condicion/otros/07_Columpio_500.mp3',
+      'segunda_condicion/otros/09_Balanza_200.mp3',
+      'segunda_condicion/otros/09_Balanza_250.mp3',
+      'segunda_condicion/otros/09_Balanza_300.mp3',
+      'segunda_condicion/otros/09_Balanza_350.mp3',
+      'segunda_condicion/otros/09_Balanza_400.mp3',
+      'segunda_condicion/otros/09_Balanza_460.mp3',
+      'segunda_condicion/otros/10_Podio_150.mp3',
+      'segunda_condicion/otros/10_Podio_180.mp3',
+      'segunda_condicion/otros/10_Podio_220.mp3',
+      'segunda_condicion/otros/11_Taburete_200.mp3',
+      'segunda_condicion/otros/11_Taburete_250.mp3',
+      'segunda_condicion/otros/11_Taburete_300.mp3',
+      'segunda_condicion/otros/11_Taburete_350.mp3',
+      'segunda_condicion/otros/11_Taburete_400.mp3',
+      'segunda_condicion/otros/11_Taburete_440.mp3',
+      'segunda_condicion/otros/13_Barca_200.mp3',
+      'segunda_condicion/otros/13_Barca_250.mp3',
+      'segunda_condicion/otros/13_Barca_300.mp3',
+      'segunda_condicion/otros/13_Barca_340.mp3',
+      'segunda_condicion/otros/13_Barca_360.mp3',
+      'segunda_condicion/otros/14_Granero_200.mp3',
+      'segunda_condicion/otros/14_Granero_250.mp3',
+      'segunda_condicion/otros/14_Granero_300.mp3',
+      'segunda_condicion/otros/14_Granero_340.mp3',
+      'segunda_condicion/otros/14_Granero_360.mp3',
+    ],
+  },
+];
+
+/* =====================================================================
+ *  Estado
+ * ===================================================================== */
+const $ = id => document.getElementById(id);
+const input = $('response');
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const audioCtx = new AudioCtx();
+const buffers = new Map();
+const rows = [];
+
+const expInfo = { participant: '', grupo: '', condicion: '', session: '', date: '', expName: CONFIG.expName, frameRate: '' };
+let frameDur = 1000 / 60;      // se mide al cargar
+let t0 = 0;                     // inicio del reloj global (ms, performance.now)
+let running = false;
+let aborted = false;
+let loaded = false;
+let current = null;             // rutina en curso: { onSpace(ts, text), abort() }
+let lastCSV = null, lastFilename = null;
+
+const clock = (ts = performance.now()) => +((ts - t0) / 1000).toFixed(4);
+const nextFrame = () => new Promise(r => requestAnimationFrame(r));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function dateStr(d = new Date()) {     // formato de PsychoPy: 2026-12-14_17h11.20.123
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_` +
+         `${p(d.getHours())}h${p(d.getMinutes())}.${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+}
+
+/* =====================================================================
+ *  Carga de estímulos y medida de la tasa de refresco
+ * ===================================================================== */
+function decode(arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    const p = audioCtx.decodeAudioData(arrayBuffer, resolve, reject);
+    if (p && typeof p.catch === 'function') p.catch(reject);
+  });
+}
+
+// Descarga y descodifica un audio. Reintenta ante fallos de red; un 404 (archivo que no está) no se reintenta.
+async function loadAudio(path, tries = 3, timeoutMs = 20000) {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    const ctrl = window.AbortController ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(encodeURI(path), ctrl ? { signal: ctrl.signal } : {});
+      if (!res.ok) {
+        const err = new Error(res.status === 404 ? 'no está en el servidor (404)' : `HTTP ${res.status}`);
+        err.fatal = res.status === 404;
+        throw err;
+      }
+      const data = await res.arrayBuffer();
+      try { return await decode(data); }
+      catch (e) { const err = new Error('el archivo no es un audio válido'); err.fatal = true; throw err; }
+    } catch (err) {
+      lastErr = err.name === 'AbortError' ? new Error('tiempo de espera agotado') : err;
+      if (err.fatal) break;
+      await sleep(600 * (i + 1));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  throw lastErr;
+}
+
+// Carga todos los audios; si alguno falla, el error lleva la lista completa.
+async function preload(onProgress) {
+  const paths = [...new Set(BLOCKS.flatMap(b => b.stimuli))];
+  const failed = [];
+  let done = 0;
+  await Promise.all(paths.map(async path => {
+    try { buffers.set(path, await loadAudio(path)); }
+    catch (err) { failed.push({ path, reason: err.message || String(err) }); }
+    onProgress(++done, paths.length, failed.length);
+  }));
+  if (failed.length) {
+    failed.sort((a, b) => a.path.localeCompare(b.path));
+    const err = new Error(`${failed.length} audios no se han podido cargar`);
+    err.failed = failed;
+    err.total = paths.length;
+    throw err;
+  }
+}
+
+async function measureFrameRate(n = 60) {
+  const ts = [];
+  for (let i = 0; i <= n; i++) ts.push(await nextFrame());
+  const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b);
+  const median = d[Math.floor(d.length / 2)];
+  if (median > 0) {
+    frameDur = median;
+    expInfo.frameRate = +(1000 / median).toFixed(2);
+  }
+}
+
+/* =====================================================================
+ *  Rutinas
+ *  Igual que en PsychoPy, cada rutina dibuja su contenido en su primer
+ *  fotograma y la anterior sigue en pantalla hasta entonces.
+ * ===================================================================== */
+
+// Texto de duración fija (Instrucciones / Agradecimientos)
+function textRoutine(text, secs) {
+  return new Promise(resolve => {
+    let done = false, tStart = 0;
+    const end = () => { if (!done) { done = true; current = null; resolve(); } };
+    current = { abort: end, onSpace() {} };
+
+    requestAnimationFrame(ts => {
+      if (done) return;
+      tStart = ts;
+      $('text-stim').textContent = text;
+      showScreen('screen-text');
+      requestAnimationFrame(function tick(now) {
+        if (done) return;
+        // termina cuando el siguiente fotograma ya cae fuera de la duración
+        if (now + frameDur - tStart >= secs * 1000 - frameDur / 2) end();
+        else requestAnimationFrame(tick);
+      });
+    });
+  });
+}
+
+// Un ensayo: cruz (0–0.1 s) + sonido (desde 0 s) + caja de texto (desde 0.1 s);
+// la barra espaciadora termina la rutina.
+function trialRoutine(block, condIndex, thisN) {
+  return new Promise(resolve => {
+    const path = block.stimuli[condIndex];
+    let done = false, tStart = null, src = null;
+    let routineStarted = '', soundStarted = '', soundStopped = '';
+    let crossOn = false, boxOn = false;
+
+    const finishTrial = (key, ts, text) => {
+      if (done) return;
+      done = true;
+      current = null;
+      if (src) { src.onended = null; try { src.stop(); } catch (e) { /* ya parado */ } }
+      input.blur();
+      if (key === null) return resolve(null);          // Esc: ensayo interrumpido
+
+      const m = /(\d+)_([^_/]+)_(\d+)\.\w+$/.exec(path) || [];
+      resolve({
+        participant: expInfo.participant,
+        grupo: expInfo.grupo,
+        session: expInfo.session,
+        condicion: expInfo.condicion,
+        date: expInfo.date,
+        expName: expInfo.expName,
+        frameRate: expInfo.frameRate,
+        block: block.loop,
+        routine: block.routine,
+        cond_var: block.condVar,
+        conditions_file: block.conditionsFile,
+        thisN,
+        thisIndex: condIndex,
+        stimulus: path,
+        item_num: m[1] || '',
+        item: m[2] || '',
+        palabra: WORDS[m[1]] || '',
+        gate_ms: m[3] || '',
+        response: text,
+        key,
+        rt: ((ts - tStart) / 1000).toFixed(4),
+        routine_started: routineStarted,
+        routine_stopped: clock(),
+        sound_started: soundStarted,
+        sound_stopped: soundStopped,
+      });
+    };
+
+    current = {
+      abort: () => finishTrial(null),
+      onSpace: (ts, text) => {
+        // teclas anteriores al inicio de la rutina se descartan (clearEvents al hacer flip)
+        if (tStart === null || ts < tStart) return;
+        finishTrial('space', ts, text !== undefined ? text : input.value);
+      },
+    };
+
+    requestAnimationFrame(ts => {
+      if (done) return;
+      tStart = ts;
+      routineStarted = clock(ts);
+
+      // preparar pantalla
+      input.value = '';
+      input.placeholder = CONFIG.placeholder;
+      $('fixation').classList.remove('hidden');
+      $('textbox').classList.add('hidden');
+      crossOn = true;
+      showScreen('screen-trial');
+
+      // sonido (empieza con el primer fotograma)
+      src = audioCtx.createBufferSource();
+      src.buffer = buffers.get(path);
+      src.connect(audioCtx.destination);
+      src.onended = () => { soundStopped = clock(); };
+      src.start();
+      soundStarted = clock(ts);
+
+      requestAnimationFrame(function tick(now) {
+        if (done) return;
+        const t = now - tStart;
+        if (crossOn && t >= CONFIG.fixationSecs * 1000 - frameDur / 2) {
+          $('fixation').classList.add('hidden');
+          crossOn = false;
+        }
+        if (!boxOn && t >= CONFIG.textboxOnsetSecs * 1000 - frameDur / 2) {
+          $('textbox').classList.remove('hidden');
+          input.focus();
+          boxOn = true;
+        }
+        if (crossOn || !boxOn) requestAnimationFrame(tick);
+      });
+    });
+  });
+}
+
+/* =====================================================================
+ *  Flujo del experimento
+ * ===================================================================== */
+async function runExperiment() {
+  running = true;
+  document.body.classList.add('running');
+  window.addEventListener('beforeunload', onBeforeUnload);
+  expInfo.date = dateStr();
+  t0 = performance.now();
+
+  await textRoutine(CONFIG.instructionsText, CONFIG.instructionsSecs);
+
+  const blocks = CONFIG.conditions[expInfo.condicion].blocks;
+  for (const block of BLOCKS.filter(b => blocks.includes(b.loop))) {
+    if (aborted) break;
+    const order = shuffle([...block.stimuli.keys()]);
+    for (let n = 0; n < order.length && !aborted; n++) {
+      const row = await trialRoutine(block, order[n], n);
+      if (row) rows.push(row);
+    }
+  }
+
+  if (!aborted) await textRoutine(CONFIG.thanksText, CONFIG.thanksSecs);
+  await finish();
+}
+
+function abortExperiment() {
+  if (!running || aborted) return;
+  aborted = true;
+  if (current) current.abort();
+}
+
+function onBeforeUnload(e) {
+  e.preventDefault();
+  e.returnValue = '';
+}
+
+/* =====================================================================
+ *  Datos
+ * ===================================================================== */
+const COLUMNS = [
+  'participant', 'grupo', 'session', 'condicion', 'date', 'expName', 'frameRate',
+  'block', 'routine', 'cond_var', 'conditions_file', 'thisN', 'thisIndex',
+  'stimulus', 'item_num', 'item', 'palabra', 'gate_ms',
+  'response', 'key', 'rt',
+  'routine_started', 'routine_stopped', 'sound_started', 'sound_stopped',
+];
+
+function toCSV(data) {
+  const esc = v => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return [COLUMNS.join(','), ...data.map(r => COLUMNS.map(c => esc(r[c])).join(','))].join('\r\n') + '\r\n';
+}
+
+function downloadCSV(filename, csv) {
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });  // BOM para Excel
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+async function sendToDataPipe(filename, csv) {
+  const res = await fetch('https://pipe.jspsych.org/api/data/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: '*/*' },
+    body: JSON.stringify({ experimentID: CONFIG.datapipeExperimentId, filename, data: csv }),
+  });
+  if (!res.ok) throw new Error('DataPipe respondió HTTP ' + res.status);
+}
+
+function setEnd(title, msg, showDownload = false) {
+  $('end-title').textContent = title;
+  $('end-msg').textContent = msg;
+  $('end-download').hidden = !showDownload;
+  showScreen('screen-end');
+}
+
+async function finish() {
+  running = false;
+  current = null;
+  document.body.classList.remove('running');
+  window.removeEventListener('beforeunload', onBeforeUnload);
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+
+  const title = aborted ? 'Experimento interrumpido' : 'Fin del experimento';
+  if (!rows.length) { setEnd(title, 'No hay datos que guardar.'); return; }
+
+  const safe = s => String(s).replace(/[^\w-]+/g, '_') || 'anon';
+  lastFilename = `${safe(expInfo.grupo)}_${safe(expInfo.participant)}_${CONFIG.expName}_cond${expInfo.condicion}_${expInfo.date}.csv`;
+  lastCSV = toCSV(rows);
+  setEnd(title, 'Guardando datos…');
+
+  if (CONFIG.datapipeExperimentId) {
+    try {
+      await sendToDataPipe(lastFilename, lastCSV);
+      setEnd(title, 'Datos guardados correctamente. Ya puede cerrar esta ventana.');
+      return;
+    } catch (err) {
+      console.error(err);
+      downloadCSV(lastFilename, lastCSV);
+      setEnd(title, `No se pudieron enviar los datos al servidor, así que se han descargado en este equipo (${lastFilename}). Por favor, envíe ese archivo a la persona responsable del estudio.`, true);
+      return;
+    }
+  }
+
+  downloadCSV(lastFilename, lastCSV);
+  setEnd(title, `Se ha descargado el archivo de datos ${lastFilename}. Ya puede cerrar esta ventana.`, true);
+}
+
+/* =====================================================================
+ *  Teclado
+ * ===================================================================== */
+const eventTime = e => (e.timeStamp > 0 && e.timeStamp < 1e12 ? e.timeStamp : performance.now());
+
+document.addEventListener('keydown', e => {
+  if (!running) return;
+  if (e.key === 'Escape' || e.key === 'Esc') {          // Esc termina el experimento (como en PsychoPy)
+    e.preventDefault();
+    abortExperiment();
+    return;
+  }
+  if (e.key === ' ' || e.code === 'Space' || e.key === 'Spacebar') {
+    e.preventDefault();                                 // el espacio no se escribe en la caja
+    if (!e.repeat && current) current.onSpace(eventTime(e));
+  }
+}, true);
+
+// Teclados virtuales (móvil) que no envían 'keydown' de espacio: se detecta en el texto
+input.addEventListener('input', () => {
+  if (running && current && /\s/.test(input.value)) {
+    current.onSpace(performance.now(), input.value.replace(/\s+/g, ''));
+  }
+});
+
+// Mantener el foco en la caja de texto aunque se haga clic en la pantalla
+document.addEventListener('mousedown', e => { if (running) e.preventDefault(); }, true);
+
+/* =====================================================================
+ *  Diálogo inicial
+ * ===================================================================== */
+const params = new URLSearchParams(location.search);
+$('participant').value = params.get('participant') ||
+  String(Math.floor(Math.random() * 999999)).padStart(6, '0');
+$('session').value = params.get('session') || '001';
+$('grupo').value = params.get('grupo') || '';
+if (params.get('condicion') in CONFIG.conditions) $('condicion').value = params.get('condicion');
+
+$('dlg').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!loaded || running) return;
+  expInfo.participant = $('participant').value.trim();
+  expInfo.grupo = $('grupo').value.trim();
+  expInfo.condicion = $('condicion').value;
+  expInfo.session = $('session').value.trim();
+  if (!expInfo.grupo || !(expInfo.condicion in CONFIG.conditions)) return;
+
+  // pantalla completa y audio deben pedirse dentro del clic del usuario
+  let fs = Promise.resolve();
+  const el = document.documentElement;
+  if (CONFIG.fullscreen) {
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) { try { fs = Promise.resolve(req.call(el)).catch(() => {}); } catch (err) { /* sin pantalla completa */ } }
+  }
+  const audioReady = audioCtx.resume().catch(() => {});
+
+  showScreen('');
+  Promise.race([fs, sleep(1000)])
+    .then(() => audioReady)
+    .then(() => sleep(300))           // deja que la pantalla completa se asiente
+    .then(runExperiment);
+});
+
+$('cancel').addEventListener('click', () => {
+  if (running) return;
+  setEnd('Experimento cancelado', '');
+});
+
+$('end-download').addEventListener('click', () => {
+  if (lastCSV) downloadCSV(lastFilename, lastCSV);
+});
+
+measureFrameRate();
+
+function loadError(text) {
+  const st = $('load-status');
+  st.classList.add('error');
+  st.textContent = text;
+}
+
+// Los audios se cargan con rutas relativas a la carpeta de index.html, así que la página
+// tiene que servirse por http(s): GitHub Pages o un servidor local. Abierta con doble clic
+// (file:) o en una vista previa (data:, blob:, about:) no hay carpeta de la que leerlos.
+if (!/^https?:$/.test(location.protocol)) {
+  loadError('No se pueden cargar los audios: la página no se ha abierto desde un servidor web. ' +
+    'Ábrala en GitHub Pages o, en este ordenador, ejecute «python -m http.server 8000» en la carpeta ' +
+    'del experimento y vaya a http://localhost:8000 (ver readme.md).');
+} else {
+  preload((n, total, nFailed) => {
+    $('load-status').textContent = `Cargando estímulos… ${n}/${total}` + (nFailed ? ` (${nFailed} con error)` : '');
+  })
+    .then(() => {
+      loaded = true;
+      $('load-status').textContent = 'Estímulos cargados. Pulse OK para comenzar.';
+      $('ok').disabled = false;
+      $('ok').focus();
+    })
+    .catch(err => {
+      console.error(err, err.failed || '');
+      if (!err.failed) { loadError('Error al cargar los estímulos: ' + err.message); return; }
+      const SHOW = 8;
+      const list = err.failed.slice(0, SHOW).map(f => `• ${f.path}: ${f.reason}`).join('\n');
+      const more = err.failed.length > SHOW ? `\n… y ${err.failed.length - SHOW} más (lista completa en la consola del navegador, F12).` : '';
+      const hint = err.failed.every(f => /404/.test(f.reason))
+        ? 'Faltan en el servidor: compruebe que se han subido con esas rutas exactas (carpetas y mayúsculas incluidas).'
+        : 'Recargue la página para volver a intentarlo.';
+      loadError(`No se han podido cargar ${err.failed.length} de los ${err.total} audios. ${hint}\n${list}${more}`);
+    });
+}
+
+// para depuración desde la consola
+window.gating = { CONFIG, BLOCKS, rows, expInfo };
+})();
+</script>
+</body>
+</html>
