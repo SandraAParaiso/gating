@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resultados · gating</title>
+<style>
+  :root { --fg: #1f2328; --muted: #5b6470; --line: #d8dce2; --soft: #f5f6f8; --accent: #2b5fb4; --warn: #9a6700; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--fg); background: #fff; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  .back { margin: 0 0 14px; font-size: 14px; }
+  .back a { color: var(--accent); text-decoration: none; }
+  .back a:hover { text-decoration: underline; }
+  h2 { font-size: 18px; margin: 34px 0 10px; }
+  .lead { color: var(--muted); margin: 0 0 20px; max-width: 80ch; }
+  #drop {
+    display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 30px 20px;
+    text-align: center; background: var(--soft); cursor: pointer; color: var(--muted);
+  }
+  #drop.over { border-color: var(--accent); background: #eef3fb; color: var(--fg); }
+  #drop strong { color: var(--fg); }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 14px 0; }
+  button { font: inherit; padding: 7px 16px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  #summary { color: var(--muted); }
+  #messages { margin: 6px 0 0; padding-left: 20px; color: var(--warn); font-size: 14px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table { border-collapse: collapse; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 9px; border-bottom: 1px solid var(--line); text-align: right; }
+  th { background: var(--soft); font-weight: 600; text-align: center; }
+  th.l, td.l { text-align: left; }
+  .w { border-left: 1px solid var(--line); }
+  tr.total td { font-weight: 650; background: #fafbfc; border-top: 2px solid var(--line); }
+  td.none { color: #a0a6ad; }
+  .small { font-size: 12px; color: var(--muted); }
+  .review { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .review section { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .review h3 { margin: 0 0 6px; font-size: 14px; }
+  .review label { display: flex; gap: 6px; align-items: baseline; font-size: 13px; }
+  .review label span.n { color: var(--muted); margin-left: auto; }
+  .empty { color: var(--muted); font-style: italic; }
+
+  /* análisis y gráficos */
+  :root { --c1: #257de0; --c2: #f47230; }              /* condición 1 y condición 2 */
+  h3 { font-size: 16px; margin: 28px 0 10px; }
+  .how { color: var(--muted); max-width: 80ch; } .how p { margin: 0 0 10px; }
+  .how h3 { color: var(--fg); font-size: 15px; margin: 20px 0 6px; }
+  .fit { width: fit-content; max-width: 100%; }
+  tr.sep td { border-top: 1px solid #b9bfc7; }
+  tr.sub td { background: var(--soft); font-weight: 600; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px 12px; min-width: 0; }
+  figure.wide { max-width: 900px; margin: 18px 0; }
+  figcaption { display: flex; flex-wrap: wrap; gap: 2px 18px; justify-content: space-between; margin-bottom: 10px; font-size: 14px; }
+  figcaption > span { color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+  svg { display: block; width: 100%; height: auto; font: 12px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  svg .grid { stroke: #e9ebee; } svg .axis { stroke: #b9bfc7; }
+  svg .tick, svg .axis-title { fill: var(--muted); } svg .tick { font-variant-numeric: tabular-nums; }
+  svg .name { fill: var(--fg); } svg .group { fill: var(--muted); font-weight: 600; }
+  svg .hit { fill: transparent; outline: none; }
+  svg .hit:hover, svg .hit:focus-visible { fill: rgba(31, 35, 40, .07); }
+  .read { margin: 10px 0 0; font-size: 14px; }
+  .read.big { font-size: 15px; margin: 0 0 14px; max-width: 80ch; }
+  .note { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 100ch; }
+  #tip {
+    position: fixed; z-index: 10; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(31, 35, 40, .14); padding: 7px 11px; font-size: 13px; max-width: 360px;
+  }
+  #tip div { display: flex; gap: 8px; align-items: baseline; }
+  #tip i { flex: none; width: 12px; height: 3px; border-radius: 2px; align-self: center; }
+  #tip strong { white-space: nowrap; } #tip span { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <p class="back"><a href="index.html">← Volver al experimento</a></p>
+  <h1>Resultados del experimento de gating</h1>
+  <p class="lead">
+    Añade los archivos CSV que descarga el experimento al terminar. Puedes hacerlo en varias tandas.
+    Los archivos se procesan en este navegador y no se envían a ningún sitio.
+  </p>
+
+  <label id="drop" for="files">
+    <strong>Arrastra aquí los CSV</strong> o haz clic para elegirlos
+    <input id="files" type="file" accept=".csv,text/csv" multiple hidden>
+  </label>
+
+  <div class="bar">
+    <button id="download" class="primary" type="button" disabled>Descargar Excel</button>
+    <button id="clear" type="button" disabled>Vaciar</button>
+    <span id="summary">Ningún archivo cargado.</span>
+  </div>
+  <ul id="messages"></ul>
+
+  <div id="results"></div>
+  <div id="analysis"></div>
+
+  <h2>Cómo se calcula</h2>
+  <div class="how">
+    <p>
+      Una respuesta es correcta si coincide con la palabra, aunque cambien las mayúsculas, las tildes o los espacios.
+      También valen las variantes que se hayan aceptado en la lista del final de la página.
+    </p>
+    <p>
+      El tiempo de cada palabra es su <strong>punto de aislamiento</strong>, la duración más corta a partir de la cual el
+      participante ya no se equivoca. Por ejemplo, si acierta con 250 ms, falla con 300 y vuelve a acertar desde 350, su punto
+      de aislamiento es 350 ms. Si falla el fragmento más largo, la palabra queda como no identificada.
+    </p>
+    <p>
+      Las tablas muestran qué parte de cada grupo identificó la palabra y el tiempo medio de quienes lo consiguieron.
+      Si alguien interrumpe el experimento, no se cuentan las palabras cuyo fragmento más largo no llegó a oír.
+    </p>
+
+    <h3>Correlaciones</h3>
+    <p>
+      El tiempo medio de cada palabra se compara con tres propiedades tomadas de EsPal. Son el punto de unicidad fonético,
+      la edad de adquisición en meses y la frecuencia de uso.
+    </p>
+    <p>
+      La <strong>r de Pearson</strong> indica si la relación se acerca a una línea recta. La <strong>ρ de Spearman</strong> solo
+      tiene en cuenta el orden de las palabras, así que los valores extremos le afectan menos.
+    </p>
+    <p>
+      La frecuencia se pasa a logaritmo porque <em>zorro</em> es mucho más frecuente que las demás palabras. En la tabla
+      aparece también el resultado sin transformar. Con 14 palabras, una correlación es significativa cuando supera 0,53,
+      ya sea positiva o negativa.
+    </p>
+
+    <h3>Comparación entre condiciones</h3>
+    <p>
+      El análisis por participantes calcula cuánto se aparta cada persona del tiempo medio de las palabras que identificó.
+      Después compara los dos grupos con una t de Welch. De este modo no influye que unos hayan identificado palabras más
+      largas que otros.
+    </p>
+    <p>
+      El análisis por palabras compara cada palabra consigo misma en las dos condiciones, con una t para muestras relacionadas.
+      Los dos análisis usan solo las palabras que alguien identificó en las dos condiciones.
+    </p>
+    <p>
+      Es posible que las frutas se reconozcan antes cuando van primero, y lo mismo con los animales. En el total esos efectos
+      pueden anularse, y por eso conviene mirar también cada categoría. Esos resultados son orientativos, porque los valores
+      de p no están corregidos por hacer varias comparaciones.
+    </p>
+    <p>
+      La <strong>d de Cohen</strong> mide el tamaño de la diferencia. Una diferencia no significativa no demuestra que las dos
+      condiciones sean iguales, sobre todo con pocos participantes.
+    </p>
+  </div>
+
+  <div id="review-wrap" hidden>
+    <h2>Revisar respuestas no contadas como acierto</h2>
+    <p class="lead">
+      Estas son las respuestas distintas de la palabra correcta y las veces que aparecen. Marca las que quieras aceptar,
+      como plurales o erratas, y los resultados se recalcularán. La selección se guarda en este navegador.
+    </p>
+    <div id="review" class="review"></div>
+  </div>
+</main>
+<div id="tip" role="status" hidden></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+ *  Palabras (en el orden de columnas del Excel) y condiciones
+ *  freq = frecuencia de uso, pu = punto de unicidad fonético, aoa = edad de adquisición en meses:
+ *  copiados de propiedadespalabras.xlsx (EsPal, https://www.bcbl.eu/databases/espal/).
+ *  La página no lee ese Excel: si cambia, hay que cambiar también estos valores.
+ * ===================================================================== */
+const WORDS = [
+  { num: '02', word: 'naranja',  label: 'Naranja',  cat: 'Frutas',   freq: 14.959099, pu: 8, aoa: 61 },
+  { num: '03', word: 'limón',    label: 'Limón',    cat: 'Frutas',   freq: 6.962934,  pu: 6, aoa: 49 },
+  { num: '04', word: 'pera',     label: 'Pera',     cat: 'Frutas',   freq: 3.541576,  pu: 5, aoa: 43 },
+  { num: '01', word: 'canguro',  label: 'Canguro',  cat: 'Animales', freq: 0.981244,  pu: 8, aoa: 72 },
+  { num: '05', word: 'pato',     label: 'Pato',     cat: 'Animales', freq: 14.452231, pu: 5, aoa: 36 },
+  { num: '06', word: 'bastón',   label: 'Bastón',   cat: 'Otras',    freq: 7.635509,  pu: 7, aoa: 54 },
+  { num: '07', word: 'columpio', label: 'Columpio', cat: 'Otras',    freq: 0.724561,  pu: 9, aoa: 43 },
+  { num: '08', word: 'mapache',  label: 'Mapache',  cat: 'Animales', freq: 0.49712,   pu: 7, aoa: 173 },
+  { num: '09', word: 'balanza',  label: 'Balanza',  cat: 'Otras',    freq: 8.369817,  pu: 8, aoa: 136 },
+  { num: '10', word: 'podio',    label: 'Podio',    cat: 'Otras',    freq: 4.100431,  pu: 6, aoa: 136 },
+  { num: '11', word: 'taburete', label: 'Taburete', cat: 'Otras',    freq: 1.234678,  pu: 9, aoa: 173 },
+  { num: '12', word: 'zorro',    label: 'Zorro',    cat: 'Animales', freq: 58.465254, pu: 5, aoa: 136 },
+  { num: '13', word: 'barca',    label: 'Barca',    cat: 'Otras',    freq: 9.656482,  pu: 6, aoa: 102 },
+  { num: '14', word: 'granero',  label: 'Granero',  cat: 'Otras',    freq: 2.6838,    pu: 8, aoa: 185 },
+];
+const WORD_BY_NUM = Object.fromEntries(WORDS.map(w => [w.num, w]));
+
+const CONDITIONS = [
+  { id: '1', title: 'PRIMERA CONDICIÓN - Frutas' },
+  { id: '2', title: 'SEGUNDA CONDICIÓN - Animales' },
+];
+
+const STORE_KEY = 'gating-respuestas-aceptadas';
+
+/* =====================================================================
+ *  Estado
+ * ===================================================================== */
+const $ = id => document.getElementById(id);
+const trials = [];                 // { pkey, grupo, participant, date, cond, num, gate, response }
+const loadedKeys = new Set();      // participante|fecha|condición ya cargados
+let nFiles = 0;
+let accepted = loadAccepted();     // { num: Set(respuesta normalizada) }
+let lastResult = null;
+
+/* =====================================================================
+ *  Lectura de CSV
+ * ===================================================================== */
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const firstLine = text.slice(0, text.indexOf('\n') >>> 0);
+  const delim = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+      } else field += c;
+    } else if (c === '"') inQuotes = true;
+    else if (c === delim) { row.push(field); field = ''; }
+    else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (c !== '\r') field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(v => v.trim() !== ''));
+}
+
+const STIM_RE = /(primera|segunda)_condicion[\\/].*?(\d+)_[^_\\/]+_(\d+)\.mp3$/i;
+
+function ingest(fileName, text, messages) {
+  const rows = parseCSV(text);
+  if (!rows.length) { messages.push(`${fileName}: está vacío.`); return; }
+  const header = rows[0].map(h => h.trim());
+  const col = Object.fromEntries(header.map((h, i) => [h, i]));
+  if (!('stimulus' in col) || !('response' in col)) {
+    messages.push(`${fileName}: no parece un archivo de datos del experimento (faltan las columnas stimulus/response).`);
+    return;
+  }
+  const get = (r, k) => (k in col && r[col[k]] !== undefined ? String(r[col[k]]).trim() : '');
+
+  const fresh = new Map();   // pkey -> filas nuevas de este archivo
+  for (const r of rows.slice(1)) {
+    const m = STIM_RE.exec(get(r, 'stimulus'));
+    if (!m) continue;
+    const cond = m[1].toLowerCase() === 'primera' ? '1' : '2';
+    const participant = get(r, 'participant') || fileName;
+    const date = get(r, 'date');
+    const pkey = `${participant}|${date}|${cond}`;
+    if (loadedKeys.has(pkey)) continue;
+    if (!fresh.has(pkey)) fresh.set(pkey, []);
+    fresh.get(pkey).push({
+      pkey, cond, participant, date,
+      grupo: get(r, 'grupo') || '(sin grupo)',
+      num: m[2].padStart(2, '0'),
+      gate: Number(m[3]),
+      response: get(r, 'response'),
+    });
+  }
+  if (!fresh.size) {
+    messages.push(`${fileName}: ya estaba cargado o no tiene ensayos.`);
+    return;
+  }
+  for (const [pkey, list] of fresh) { loadedKeys.add(pkey); trials.push(...list); }
+  nFiles++;
+}
+
+/* =====================================================================
+ *  Puntuación
+ * ===================================================================== */
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const TARGET = Object.fromEntries(WORDS.map(w => [w.num, norm(w.word)]));
+
+function isCorrect(num, response) {
+  const n = norm(response);
+  return n !== '' && (n === TARGET[num] || (accepted[num] && accepted[num].has(n)));
+}
+
+const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const groupKey = g => g.trim().toLowerCase().replace(/\s+/g, ' ');
+const natural = (a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' });
+
+// Punto de aislamiento (acierto estable): la duración más corta del tramo final de aciertos,
+// es decir, a partir de la cual todas las respuestas (esa y las más largas) son correctas.
+// null si la respuesta al fragmento más largo no es correcta.
+function isolationPoint(answers) {          // answers: Map(duración -> acierto)
+  let point = null;
+  for (const gate of [...answers.keys()].sort((a, b) => b - a)) {
+    if (!answers.get(gate)) break;
+    point = gate;
+  }
+  return point;
+}
+
+function compute() {
+  // fragmento más largo de cada palabra (el último que se presenta)
+  const longest = {};
+  for (const t of trials) longest[t.num] = Math.max(longest[t.num] || 0, t.gate);
+
+  // respuestas de cada participante, por palabra y duración
+  const people = new Map();
+  for (const t of trials) {
+    let p = people.get(t.pkey);
+    if (!p) people.set(t.pkey, p = { pkey: t.pkey, grupo: t.grupo, participant: t.participant, date: t.date, cond: t.cond, answers: {}, words: {} });
+    (p.answers[t.num] || (p.answers[t.num] = new Map())).set(t.gate, isCorrect(t.num, t.response));
+  }
+  for (const p of people.values()) {
+    for (const [num, answers] of Object.entries(p.answers)) {
+      if (!answers.has(longest[num])) continue;     // no llegó al fragmento más largo: la palabra no cuenta
+      p.words[num] = { point: isolationPoint(answers) };
+    }
+  }
+
+  const result = { conditions: [], people: [...people.values()], longest };
+  result.people.sort((a, b) => a.cond.localeCompare(b.cond) || natural(a.grupo, b.grupo) || natural(a.participant, b.participant));
+
+  for (const c of CONDITIONS) {
+    const members = result.people.filter(p => p.cond === c.id);
+    const groups = new Map();
+    for (const p of members) {
+      const k = groupKey(p.grupo);
+      if (!groups.has(k)) groups.set(k, { name: p.grupo, members: [] });
+      groups.get(k).members.push(p);
+    }
+    const summarize = list => WORDS.map(w => {
+      const heard = list.filter(p => p.words[w.num]);
+      const times = heard.map(p => p.words[w.num].point).filter(x => x !== null);
+      return { n: heard.length, k: times.length, mean: mean(times) };
+    });
+    const rows = [...groups.values()]
+      .sort((a, b) => natural(a.name, b.name))
+      .map(g => ({ name: g.name, members: g.members, cells: summarize(g.members) }));
+    result.conditions.push({ ...c, rows, total: { members, cells: summarize(members) } });
+  }
+  return result;
+}
+
+/* =====================================================================
+ *  Estadística: correlaciones y comparación de medias
+ * ===================================================================== */
+function lnGamma(x) {
+  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.000005395239384953];
+  let y = x, s = 1.000000000190015;
+  const t = x + 5.5 - (x + 0.5) * Math.log(x + 5.5);
+  for (const k of c) s += k / ++y;
+  return -t + Math.log(2.5066282746310005 * s / x);
+}
+function betaCF(a, b, x) {
+  const tiny = 1e-300;
+  let c = 1, d = 1 - (a + b) * x / (a + 1);
+  d = 1 / (Math.abs(d) < tiny ? tiny : d);
+  let h = d;
+  for (let m = 1; m <= 500; m++) {
+    let k = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m));
+    d = 1 + k * d; d = 1 / (Math.abs(d) < tiny ? tiny : d);
+    c = 1 + k / c; if (Math.abs(c) < tiny) c = tiny;
+    h *= d * c;
+    k = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1));
+    d = 1 + k * d; d = 1 / (Math.abs(d) < tiny ? tiny : d);
+    c = 1 + k / c; if (Math.abs(c) < tiny) c = tiny;
+    h *= d * c;
+    if (Math.abs(d * c - 1) < 1e-14) break;
+  }
+  return h;
+}
+function incBeta(a, b, x) {                 // beta incompleta regularizada I_x(a, b)
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const f = Math.exp(lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? f * betaCF(a, b, x) / a : 1 - f * betaCF(b, a, 1 - x) / b;
+}
+// p bilateral de la t de Student, y valor crítico para el IC del 95 %
+const tTwoSided = (t, df) => Number.isFinite(t) ? incBeta(df / 2, 0.5, df / (df + t * t)) : 0;
+function tCritical(df) {
+  let lo = 0, hi = 1e4;
+  for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (tTwoSided(m, df) > 0.05) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+const Z95 = 1.959963984540054;
+const variance = a => { const m = mean(a); return a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1); };
+
+const MIN_WORDS = 4;                        // por debajo, una correlación no dice nada
+function pearson(xs, ys) {
+  const n = xs.length;
+  if (n < MIN_WORDS) return null;
+  const mx = mean(xs), my = mean(ys);
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+  if (sxx < 1e-12 || syy < 1e-12) return null;          // todos los valores iguales
+  const r = Math.max(-1, Math.min(1, sxy / Math.sqrt(sxx * syy)));
+  const p = tTwoSided(Math.abs(r) * Math.sqrt((n - 2) / (1 - r * r)), n - 2);
+  const z = Math.atanh(r), e = Z95 / Math.sqrt(n - 3);
+  const slope = sxy / sxx;
+  return { n, r, p, lo: Math.tanh(z - e), hi: Math.tanh(z + e), slope, intercept: my - slope * mx };
+}
+function ranks(a) {                         // rangos; los empates reciben el rango medio
+  return a.map(v => a.filter(x => x < v).length + (a.filter(x => x === v).length + 1) / 2);
+}
+const spearman = (xs, ys) => pearson(ranks(xs), ranks(ys));
+
+// Welch: dos muestras independientes, sin suponer varianzas iguales
+function welch(a, b) {
+  if (a.length < 2 || b.length < 2) return null;
+  const va = variance(a) / a.length, vb = variance(b) / b.length, se = Math.sqrt(va + vb);
+  if (se < 1e-9) return null;
+  const diff = mean(a) - mean(b), t = diff / se;
+  const df = (va + vb) ** 2 / (va ** 2 / (a.length - 1) + vb ** 2 / (b.length - 1));
+  const pooled = Math.sqrt(((a.length - 1) * variance(a) + (b.length - 1) * variance(b)) / (a.length + b.length - 2));
+  const e = tCritical(df) * se;
+  return { diff, t, df, p: tTwoSided(t, df), lo: diff - e, hi: diff + e, d: diff / pooled };
+}
+// t para muestras relacionadas, a partir de las diferencias
+function pairedT(diffs) {
+  const n = diffs.length;
+  if (n < MIN_WORDS) return null;
+  const sd = Math.sqrt(variance(diffs)), se = sd / Math.sqrt(n);
+  if (se < 1e-9) return null;
+  const diff = mean(diffs), t = diff / se, e = tCritical(n - 1) * se;
+  return { diff, t, df: n - 1, p: tTwoSided(t, n - 1), lo: diff - e, hi: diff + e, d: diff / sd };
+}
+
+/* =====================================================================
+ *  Análisis
+ * ===================================================================== */
+const COND_LABEL = ['Condición 1 (frutas primero)', 'Condición 2 (animales primero)'];
+const CATEGORIES = ['Frutas', 'Animales', 'Otras'];
+
+const ANALYSES = [
+  {
+    id: 'pu', row: 0, title: 'Punto de unicidad fonético', value: w => w.pu,
+    axis: 'Punto de unicidad fonético (posición del fonema)', domain: [4.5, 9.5], ticks: [5, 6, 7, 8, 9],
+    subject: 'Las palabras con un punto de unicidad más tardío',
+    note: 'En estas 14 palabras el punto de unicidad siempre es el número de fonemas más uno. ' +
+          'Por eso no se puede distinguir su efecto del de la longitud de la palabra.',
+  },
+  {
+    id: 'aoa', row: 1, title: 'Edad de adquisición', value: w => w.aoa,
+    axis: 'Edad de adquisición (meses)', unit: ' meses', domain: [25, 197], ticks: [36, 72, 108, 144, 180],
+    subject: 'Las palabras que se aprenden más tarde',
+  },
+  {
+    id: 'freq', row: 2, title: 'Frecuencia de uso', value: w => Math.log10(w.freq), raw: w => w.freq, log: true,
+    axis: 'Frecuencia de uso (escala logarítmica)', domain: [Math.log10(0.4), Math.log10(80)], ticks: [0.5, 1, 2, 5, 10, 20, 50],
+    subject: 'Las palabras más frecuentes',
+  },
+];
+// filas de la tabla: la frecuencia va en log10 (la del gráfico) y también sin transformar
+// (ANALYSES[i].row es la fila de aquí que se dibuja en su gráfico)
+const CORR_ROWS = [
+  { label: 'Punto de unicidad fonético', value: ANALYSES[0].value },
+  { label: 'Edad de adquisición (meses)', value: ANALYSES[1].value },
+  { label: 'Frecuencia de uso (log10)', value: ANALYSES[2].value },
+  { label: 'Frecuencia de uso (sin transformar)', value: ANALYSES[2].raw },
+];
+
+function analyze(result) {
+  const [c1, c2] = result.conditions;
+  const words = WORDS.map((w, i) => ({
+    ...w,
+    cells: [c1.total.cells[i], c2.total.cells[i]],
+    ms: [c1.total.cells[i].mean, c2.total.cells[i].mean],
+    longest: result.longest[w.num] || null,
+  }));
+
+  // correlaciones: la unidad es la palabra; ms = media de la condición
+  const corr = CORR_ROWS.map(row => [0, 1].map(ci => {
+    const list = words.filter(w => w.ms[ci] !== null);
+    const xs = list.map(row.value), ys = list.map(w => w.ms[ci]);
+    return { n: list.length, pearson: pearson(xs, ys), spearman: spearman(xs, ys) };
+  }));
+  // referencia: lo que correlaciona cada propiedad con el audio más largo disponible (no depende de las respuestas)
+  const avail = words.filter(w => w.longest);
+  const reference = CORR_ROWS.map(row => pearson(avail.map(row.value), avail.map(w => w.longest)));
+
+  // comparación entre condiciones, con las palabras identificadas por alguien en las dos
+  const shared = words.filter(w => w.ms[0] !== null && w.ms[1] !== null);
+  const members = [c1.total.members, c2.total.members];
+  const byPeople = (label, list) => {
+    // Cada persona: cuántos ms se desvía, de media, de lo habitual en cada palabra que identificó.
+    // Así no importa que unas personas hayan identificado palabras más largas que otras.
+    const ref = Object.fromEntries(list.map(w => [w.num, (w.ms[0] + w.ms[1]) / 2]));
+    const base = mean(Object.values(ref));
+    const scores = members.map(m => m.map(p => mean(list
+      .filter(w => p.words[w.num] && p.words[w.num].point !== null)
+      .map(w => p.words[w.num].point - ref[w.num]))).filter(x => x !== null));
+    const m = scores.map(s => (s.length ? base + mean(s) : null));
+    return { label, n: scores.map(s => s.length), m, test: welch(scores[0], scores[1]) };
+  };
+  const time = [byPeople('Todas las palabras', shared),
+    ...CATEGORIES.map(c => byPeople(c, shared.filter(w => w.cat === c)))];
+
+  const items = {
+    label: 'Todas las palabras', n: [shared.length, shared.length],
+    m: [0, 1].map(ci => mean(shared.map(w => w.ms[ci]))), test: pairedT(shared.map(w => w.ms[0] - w.ms[1])),
+  };
+  const shares = members.map(m => m.map(p => Object.values(p.words)).filter(l => l.length)
+    .map(l => 100 * l.filter(x => x.point !== null).length / l.length));
+  const identified = {
+    label: 'Todas las palabras', n: shares.map(s => s.length), m: shares.map(mean), test: welch(shares[0], shares[1]),
+  };
+  return { words, corr, reference, shared, time, items, identified, has: members.map(m => m.length > 0) };
+}
+
+/* =====================================================================
+ *  Vista en la página
+ * ===================================================================== */
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const fmt = (x, d) => x === null ? '' : x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+function renderTables(result) {
+  let html = '';
+  for (const c of result.conditions) {
+    html += `<h2>${esc(c.title)}</h2>`;
+    if (!c.rows.length) { html += '<p class="empty">Sin datos de esta condición.</p>'; continue; }
+    html += '<div class="table-wrap"><table><thead><tr><th class="l" rowspan="2">Grupo</th><th rowspan="2">N</th>';
+    html += WORDS.map(w => `<th class="w" colspan="2">${esc(w.label)}</th>`).join('');
+    html += '</tr><tr>' + WORDS.map(() => '<th class="w">Identif.</th><th>ms</th>').join('') + '</tr></thead><tbody>';
+    const line = (name, n, cells, cls) => {
+      let tr = `<tr class="${cls}"><td class="l">${esc(name)}</td><td>${n}</td>`;
+      for (const x of cells) {
+        tr += x.n ? `<td class="w" title="${x.k} de ${x.n}">${fmt(x.k / x.n, 2)} <span class="small">(${x.k}/${x.n})</span></td>`
+                  : '<td class="w none">—</td>';
+        tr += x.mean === null ? '<td class="none">—</td>' : `<td>${fmt(x.mean, 1)}</td>`;
+      }
+      return tr + '</tr>';
+    };
+    for (const g of c.rows) html += line(g.name, g.members.length, g.cells, '');
+    html += line('TOTAL', c.total.members.length, c.total.cells, 'total');
+    html += '</tbody></table></div>';
+  }
+  $('results').innerHTML = html;
+}
+
+/* =====================================================================
+ *  Vista de los análisis: tablas y gráficos (SVG)
+ * ===================================================================== */
+const fmtP = p => p < 0.001 ? '&lt; 0,001' : fmt(p, 3);
+const pText = p => p < 0.001 ? 'p < 0,001' : `p = ${fmt(p, 3)}`;
+const pCell = t => t ? `<td>${t.p < 0.05 ? `<strong>${fmtP(t.p)}</strong>` : fmtP(t.p)}</td>` : '<td class="none">—</td>';
+const numCell = (x, d) => x === null || x === undefined ? '<td class="none">—</td>' : `<td>${fmt(x, d)}</td>`;
+const ciCell = (t, d) => t ? `<td>[${fmt(t.lo, d)}; ${fmt(t.hi, d)}]</td>` : '<td class="none">—</td>';
+const dots = ['var(--c1)', 'var(--c2)'];
+let tips = [];                               // contenido de los globos: [{ color, value, label }]
+
+const measure = (() => {
+  const ctx = document.createElement('canvas').getContext('2d');
+  return (text, px) => { ctx.font = `${px}px system-ui, "Segoe UI", Arial, sans-serif`; return ctx.measureText(text).width; };
+})();
+
+// escala de ms común a todos los gráficos, en pasos de 50 o 100
+function msScale(values) {
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const step = hi - lo > 250 ? 100 : 50;
+  const a = Math.floor((lo - 10) / step) * step, b = Math.ceil((hi + 10) / step) * step;
+  const ticks = [];
+  for (let v = a; v <= b; v += step) ticks.push(v);
+  return { lo: a, hi: b, ticks };
+}
+
+function scatterSVG(an, ci, A, ms) {
+  const W = 560, H = 350, L = 54, R = 14, T = 12, B = 46;
+  const X = v => L + (v - an.domain[0]) / (an.domain[1] - an.domain[0]) * (W - L - R);
+  const Y = v => H - B - (v - ms.lo) / (ms.hi - ms.lo) * (H - T - B);
+  const pts = A.words.filter(w => w.ms[ci] !== null).map(w => ({ w, x: X(an.value(w)), y: Y(w.ms[ci]) }));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(`${an.title} y ms para identificar cada palabra. ${COND_LABEL[ci]}`)}">`;
+  for (const v of ms.ticks) {
+    s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/>` +
+         `<text class="tick" x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+  for (const v of an.ticks) {
+    s += `<text class="tick" x="${X(an.log ? Math.log10(v) : v)}" y="${H - B + 18}" text-anchor="middle">${fmt(v, v < 1 ? 1 : 0)}</text>`;
+  }
+  s += `<line class="axis" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>` +
+       `<text class="axis-title" x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">${esc(an.axis)}</text>` +
+       `<text class="axis-title" transform="translate(13 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">ms para identificarla</text>`;
+
+  // recta de regresión, recortada al área del gráfico
+  const fit = A.corr[an.row][ci].pearson;
+  if (fit) {
+    const xs = pts.map(p => an.value(p.w)), f = v => fit.intercept + fit.slope * v;
+    let a = Math.min(...xs), b = Math.max(...xs);
+    const clip = v => { const y = Math.max(ms.lo, Math.min(ms.hi, f(v))); return fit.slope ? (y - fit.intercept) / fit.slope : v; };
+    a = clip(a); b = clip(b);
+    s += `<line x1="${X(a)}" y1="${Y(f(a))}" x2="${X(b)}" y2="${Y(f(b))}" stroke="${dots[ci]}" stroke-width="2" stroke-linecap="round" opacity=".45"/>`;
+  }
+  for (const p of pts) s += `<circle cx="${p.x}" cy="${p.y}" r="5" fill="${dots[ci]}" stroke="#fff" stroke-width="2"/>`;
+
+  // nombres de las palabras: en la primera posición libre alrededor del punto
+  const boxes = pts.map(p => [p.x - 6, p.y - 6, p.x + 6, p.y + 6]);
+  const clash = (b, own) => b[0] < L || b[2] > W - 2 || b[1] < 0 || b[3] > H - B ||
+    boxes.some((o, i) => i !== own && b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  pts.forEach((p, i) => {
+    const w = measure(p.w.word, 12), h = 12;
+    const spots = [[8, 0], [-8 - w, 0], [-w / 2, -13], [-w / 2, 13], [6, -11], [6, 11], [-6 - w, -11], [-6 - w, 11], [-w / 2, -25], [-w / 2, 25]];
+    for (const [dx, dy] of spots) {
+      const b = [p.x + dx, p.y + dy - h / 2, p.x + dx + w, p.y + dy + h / 2];
+      if (clash(b, i)) continue;
+      boxes.push(b);
+      s += `<text class="name" x="${b[0]}" y="${p.y + dy + 4}">${esc(p.w.word)}</text>`;
+      break;
+    }
+  });
+  // zonas sensibles, más grandes que el punto; si hay varios puntos casi encima, el globo los nombra todos
+  for (const p of pts) {
+    const near = pts.filter(q => Math.hypot(q.x - p.x, q.y - p.y) < 7);
+    const raw = an.raw || an.value;
+    const i = tips.push(near.map(q => ({
+      color: dots[ci], value: `${fmt(q.w.ms[ci], 1)} ms`,
+      label: `${q.w.word} · ${an.title.toLowerCase()} ${fmt(raw(q.w), an.raw ? 2 : 0)}${an.unit || ''} · identificada por ${q.w.cells[ci].k} de ${q.w.cells[ci].n}`,
+    }))) - 1;
+    s += `<circle class="hit" data-tip="${i}" tabindex="0" role="img" aria-label="${esc(tips[i].map(t => `${t.label}: ${t.value}`).join('; '))}" cx="${p.x}" cy="${p.y}" r="13"/>`;
+  }
+  return s + '</svg>';
+}
+
+function dumbbellSVG(A, ms) {
+  const groups = CATEGORIES.map(c => [c, A.words.filter(w => w.cat === c && (w.ms[0] !== null || w.ms[1] !== null))]).filter(g => g[1].length);
+  const ROW = 25, HEAD = 26, W = 860, L = 96, R = 20, T = 4, B = 44;
+  const H = T + B + groups.reduce((s, g) => s + HEAD + ROW * g[1].length, 0);
+  const X = v => L + (v - ms.lo) / (ms.hi - ms.lo) * (W - L - R);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="ms para identificar cada palabra en las dos condiciones">`;
+  for (const v of ms.ticks) {
+    s += `<line class="grid" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H - B}"/>` +
+         `<text class="tick" x="${X(v)}" y="${H - B + 18}" text-anchor="middle">${v}</text>`;
+  }
+  s += `<text class="axis-title" x="${(L + W - R) / 2}" y="${H - 5}" text-anchor="middle">ms para identificarla (media de quienes la identificaron)</text>`;
+  let y = T;
+  for (const [name, list] of groups) {
+    s += `<text class="group" x="0" y="${y + 18}">${name}</text>`;
+    y += HEAD;
+    for (const w of list) {
+      const cy = y + ROW / 2, xs = w.ms.map(v => (v === null ? null : X(v)));
+      const both = xs[0] !== null && xs[1] !== null;
+      const shift = both && Math.abs(xs[0] - xs[1]) < 9 ? 4 : 0;       // casi iguales: uno encima del otro
+      s += `<text class="name" x="${L - 12}" y="${cy + 4}" text-anchor="end">${esc(w.word)}</text>`;
+      if (both && !shift) s += `<line x1="${xs[0]}" x2="${xs[1]}" y1="${cy}" y2="${cy}" stroke="#b9bfc7" stroke-width="2"/>`;
+      xs.forEach((x, ci) => {
+        if (x !== null) s += `<circle cx="${x}" cy="${cy + (ci ? shift : -shift)}" r="5.5" fill="${dots[ci]}" stroke="#fff" stroke-width="2"/>`;
+      });
+      const i = tips.push([0, 1].map(ci => ({
+        color: dots[ci], value: w.ms[ci] === null ? '—' : `${fmt(w.ms[ci], 1)} ms`,
+        label: `${w.word}, condición ${ci + 1} · identificada por ${w.cells[ci].k} de ${w.cells[ci].n}`,
+      }))) - 1;
+      s += `<rect class="hit" data-tip="${i}" tabindex="0" role="img" aria-label="${esc(tips[i].map(t => `${t.label}: ${t.value}`).join('; '))}" x="${L}" y="${y}" width="${W - L - R}" height="${ROW}"/>`;
+      y += ROW;
+    }
+  }
+  return s + '</svg>';
+}
+
+// Frase de lectura de una correlación
+function readCorrelation(an, c) {
+  if (c.n < MIN_WORDS) return `Hacen falta al menos ${MIN_WORDS} palabras identificadas para calcular la correlación.`;
+  if (!c.pearson) return 'No se puede calcular la correlación porque todas las palabras tienen el mismo valor.';
+  const { r, p } = c.pearson;
+  // con 14 palabras o menos, toda correlación significativa pasa de 0,5: siempre es fuerte
+  let text = p < 0.05
+    ? `${an.subject} se identifican con fragmentos más ${r > 0 ? 'largos' : 'cortos'}. La correlación es fuerte y significativa.`
+    : 'La correlación no es significativa. Con tan pocas palabras, un valor así puede deberse al azar.';
+  if (c.spearman && (c.spearman.p < 0.05) !== (p < 0.05)) {
+    text += ' Pearson y Spearman dan resultados distintos, quizá por alguna palabra con un valor extremo.';
+  }
+  return text;
+}
+
+function renderCorrelations(A, ms) {
+  let html = '<h2>Correlación con las propiedades de las palabras</h2>' +
+    '<p class="lead">Los gráficos relacionan el tiempo medio que hizo falta para identificar cada palabra con sus propiedades ' +
+    'en el diccionario. En la tabla, los valores de p menores de 0,05 van en negrita.</p>' +
+    '<div class="table-wrap fit"><table><thead><tr><th class="l">Propiedad</th><th class="l">Condición</th><th>Palabras</th>' +
+    '<th class="w">r de Pearson</th><th>IC 95 %</th><th>p</th><th class="w">ρ de Spearman</th><th>p</th></tr></thead><tbody>';
+  CORR_ROWS.forEach((row, ri) => A.corr[ri].forEach((c, ci) => {
+    html += `<tr${ci === 0 && ri ? ' class="sep"' : ''}><td class="l">${ci ? '' : esc(row.label)}</td><td class="l"><i class="dot" style="background:${dots[ci]}"></i>${esc(COND_LABEL[ci])}</td>` +
+      `<td>${c.n}</td>${numCell(c.pearson && c.pearson.r, 3)}${ciCell(c.pearson, 2)}${pCell(c.pearson)}` +
+      `${numCell(c.spearman && c.spearman.r, 3)}${pCell(c.spearman)}</tr>`;
+  }));
+  html += '</tbody></table></div>';
+
+  for (const an of ANALYSES) {
+    html += `<h3>${esc(an.title)}</h3><div class="charts">`;
+    for (const ci of [0, 1]) {
+      const c = A.corr[an.row][ci];
+      html += `<figure><figcaption><strong><i class="dot" style="background:${dots[ci]}"></i>${esc(COND_LABEL[ci])}</strong>` +
+        (c.pearson ? `<span>r = ${fmt(c.pearson.r, 2)} · ${esc(pText(c.pearson.p))} · ${c.n} palabras</span>` : '') + '</figcaption>' +
+        (c.n ? scatterSVG(an, ci, A, ms) : '<p class="empty">Sin datos de esta condición.</p>') +
+        (c.n ? `<p class="read">${esc(readCorrelation(an, c))}</p>` : '') + '</figure>';
+    }
+    html += '</div>';
+    const ref = A.reference[an.row];
+    const notes = [];
+    if (an.note) notes.push(an.note);
+    if (ref) {
+      const stat = `(r = ${fmt(ref.r, 2)}; ${pText(ref.p)})`;
+      notes.push(ref.p < 0.05
+        ? `La duración del audio más largo de cada palabra ya correlaciona con esta propiedad ${stat}. Parte del resultado puede deberse a cómo se cortaron los audios.`
+        : `La duración del audio más largo de cada palabra no correlaciona de forma significativa con esta propiedad ${stat}.`);
+    }
+    html += `<p class="note">${notes.map(esc).join(' ')}</p>`;
+  }
+  return html;
+}
+
+function readComparison(A) {
+  const all = A.time[0].test;
+  if (!all) {
+    return Math.min(...A.time[0].n) < 2
+      ? 'Para comparar las condiciones hacen falta al menos dos participantes en cada una.'
+      : 'No se pueden comparar las condiciones porque dentro de cada una todos los tiempos son iguales.';
+  }
+  const faster = d => (d < 0 ? 1 : 2), size = d => fmt(Math.abs(d), 1);
+  const text = [all.p < 0.05
+    ? `El orden de presentación afecta al tiempo. En la condición ${faster(all.diff)} las palabras se identifican, de media, ${size(all.diff)} ms antes (${pText(all.p)}).`
+    : `No se detecta un efecto global del orden de presentación. Los tiempos medios se diferencian en ${size(all.diff)} ms (${pText(all.p)}).`];
+  const names = { Frutas: 'Las frutas', Animales: 'Los animales', Otras: 'Las demás palabras' };
+  const cats = A.time.slice(1).filter(x => x.test && x.test.p < 0.05);
+  if (cats.length && all.p >= 0.05) text.push('Sí hay diferencias al separar por categorías.');
+  for (const { label, test } of cats) {
+    text.push(`${names[label]} se identifican ${size(test.diff)} ms antes en la condición ${faster(test.diff)} (${pText(test.p)}).`);
+  }
+  const id = A.identified.test;
+  if (id) {
+    text.push(id.p < 0.05
+      ? `En la condición ${id.diff > 0 ? 1 : 2} se identifican más palabras, con ${size(id.diff)} puntos porcentuales de diferencia (${pText(id.p)}).`
+      : `El porcentaje de palabras identificadas no cambia de forma significativa (${pText(id.p)}).`);
+  }
+  return text.join(' ');
+}
+
+function renderComparison(A, ms) {
+  let html = '<h2>Comparación entre las dos condiciones</h2>';
+  if (!A.has[0] || !A.has[1]) return html + '<p class="empty">Hacen falta datos de las dos condiciones.</p>';
+  html += `<p class="read big">${esc(readComparison(A))}</p>`;
+
+  const head = '<tr><th class="l">Comparación</th><th>Condición 1</th><th>Condición 2</th><th>N (1 / 2)</th>' +
+    '<th class="w">Diferencia (1 − 2)</th><th>IC 95 %</th><th>t</th><th>gl</th><th>p</th><th>d</th></tr>';
+  const line = x => `<tr><td class="l">${esc(x.label)}</td>${numCell(x.m[0], 1)}${numCell(x.m[1], 1)}<td>${x.n[0]} / ${x.n[1]}</td>` +
+    (x.test ? `<td class="w">${fmt(x.test.diff, 1)}</td>${ciCell(x.test, 1)}<td>${fmt(x.test.t, 2)}</td><td>${fmt(x.test.df, 1)}</td>${pCell(x.test)}<td>${fmt(x.test.d, 2)}</td>`
+            : '<td class="none w">—</td>' + '<td class="none">—</td>'.repeat(5)) + '</tr>';
+  const sub = t => `<tr class="sub"><td class="l" colspan="10">${t}</td></tr>`;
+  html += `<div class="table-wrap fit"><table><thead>${head}</thead><tbody>` +
+    sub('Tiempo para identificar las palabras (ms), por participantes') + A.time.map(line).join('') +
+    sub('Tiempo para identificar las palabras (ms), por palabras') + line(A.items) +
+    sub('Palabras identificadas (%), por participantes') + line(A.identified) + '</tbody></table></div>';
+
+  html += '<figure class="wide"><figcaption><strong>Tiempo para identificar cada palabra en cada condición</strong>' +
+    `<span class="legend">${[0, 1].map(ci => `<span><i class="dot" style="background:${dots[ci]}"></i>${esc(COND_LABEL[ci])}</span>`).join('')}</span></figcaption>` +
+    dumbbellSVG(A, ms) + '</figure>';
+
+  html += '<div class="table-wrap fit"><table><thead><tr><th class="l" rowspan="2">Palabra</th><th class="l" rowspan="2">Categoría</th>' +
+    '<th class="w" colspan="2">Condición 1</th><th class="w" colspan="2">Condición 2</th><th class="w" rowspan="2">Diferencia<br>(1 − 2), ms</th></tr>' +
+    '<tr><th class="w">Identif.</th><th>ms</th><th class="w">Identif.</th><th>ms</th></tr></thead><tbody>';
+  for (const w of A.words) {
+    html += `<tr><td class="l">${esc(w.label)}</td><td class="l">${w.cat}</td>` +
+      w.cells.map(x => (x.n ? `<td class="w">${x.k}/${x.n}</td>` : '<td class="w none">—</td>') + numCell(x.mean, 1)).join('') +
+      numCell(w.ms[0] !== null && w.ms[1] !== null ? w.ms[0] - w.ms[1] : null, 1) + '</tr>';
+  }
+  return html + '</tbody></table></div>';
+}
+
+function renderAnalysis(result) {
+  tips = [];
+  hideTip();
+  if (!result) { $('analysis').innerHTML = ''; return; }
+  const A = analyze(result);
+  const values = A.words.flatMap(w => w.ms).filter(x => x !== null);
+  if (!values.length) {
+    $('analysis').innerHTML = '<h2>Correlación con las propiedades de las palabras</h2><p class="empty">Todavía no hay ninguna palabra identificada.</p>';
+    return;
+  }
+  const ms = msScale(values);
+  $('analysis').innerHTML = renderCorrelations(A, ms) + renderComparison(A, ms);
+}
+
+// globo con los valores, al pasar el ratón o con el tabulador
+function showTip(target, x, y) {
+  const tip = $('tip');
+  tip.replaceChildren(...tips[target.dataset.tip].map(t => {
+    const row = document.createElement('div'), key = document.createElement('i'), v = document.createElement('strong'), l = document.createElement('span');
+    key.style.background = t.color; v.textContent = t.value; l.textContent = t.label;
+    row.append(key, v, l);
+    return row;
+  }));
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x + 14)) + 'px';
+  tip.style.top = (y - r.height - 12 < 8 ? y + 18 : y - r.height - 12) + 'px';
+}
+function hideTip() { $('tip').hidden = true; }
+$('analysis').addEventListener('pointermove', e => {
+  const t = e.target.closest('[data-tip]');
+  if (t) showTip(t, e.clientX, e.clientY); else hideTip();
+});
+$('analysis').addEventListener('pointerleave', hideTip);
+$('analysis').addEventListener('focusin', e => {
+  const t = e.target.closest('[data-tip]');
+  if (t && t.matches(':focus-visible')) { const r = t.getBoundingClientRect(); showTip(t, r.left + r.width / 2, r.top + r.height / 2); }
+});
+$('analysis').addEventListener('focusout', hideTip);
+
+function renderReview() {
+  const wrong = {};
+  for (const t of trials) {
+    const n = norm(t.response);
+    if (!n || n === TARGET[t.num]) continue;
+    const bucket = wrong[t.num] || (wrong[t.num] = new Map());
+    const e = bucket.get(n) || { raw: t.response.trim(), count: 0 };
+    e.count++;
+    bucket.set(n, e);
+  }
+  let html = '';
+  for (const w of WORDS) {
+    const list = [...(wrong[w.num] || new Map()).entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+    html += `<section><h3>${esc(w.label)}</h3>`;
+    if (!list.length) html += '<p class="empty small">Ninguna</p>';
+    for (const [n, e] of list) {
+      const on = accepted[w.num] && accepted[w.num].has(n) ? ' checked' : '';
+      html += `<label><input type="checkbox" data-num="${w.num}" data-norm="${esc(n)}"${on}> ${esc(e.raw)} <span class="n">×${e.count}</span></label>`;
+    }
+    html += '</section>';
+  }
+  $('review').innerHTML = html;
+  $('review-wrap').hidden = !trials.length;
+}
+
+function refresh(messages = []) {
+  lastResult = trials.length ? compute() : null;
+  const nPeople = lastResult ? lastResult.people.length : 0;
+  const nGroups = lastResult ? new Set(lastResult.people.map(p => p.cond + '|' + groupKey(p.grupo))).size : 0;
+  $('summary').textContent = trials.length
+    ? `${nFiles} archivo(s) · ${nPeople} participante(s) · ${nGroups} grupo(s)`
+    : 'Ningún archivo cargado.';
+  $('download').disabled = $('clear').disabled = !trials.length;
+  $('messages').innerHTML = messages.map(m => `<li>${esc(m)}</li>`).join('');
+  if (lastResult) renderTables(lastResult); else $('results').innerHTML = '';
+  renderAnalysis(lastResult);
+  renderReview();
+}
+
+/* =====================================================================
+ *  Respuestas aceptadas (se guardan en el navegador)
+ * ===================================================================== */
+function loadAccepted() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, new Set(v)]));
+  } catch (e) { return {}; }
+}
+function saveAccepted() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries(Object.entries(accepted).map(([k, v]) => [k, [...v]]))));
+  } catch (e) { /* sin almacenamiento */ }
+}
+$('review').addEventListener('change', e => {
+  const cb = e.target;
+  if (!cb.matches('input[type=checkbox]')) return;
+  const set = accepted[cb.dataset.num] || (accepted[cb.dataset.num] = new Set());
+  if (cb.checked) set.add(cb.dataset.norm); else set.delete(cb.dataset.norm);
+  saveAccepted();
+  lastResult = compute();
+  renderTables(lastResult);
+  renderAnalysis(lastResult);
+});
+
+/* =====================================================================
+ *  Excel (.xlsx) sin librerías: SpreadsheetML + ZIP sin compresión
+ * ===================================================================== */
+const S = { normal: 0, bold: 1, title: 2, header: 3, prop: 4, ms: 5, boldProp: 6, boldMs: 7, word: 8, dec3: 9 };
+
+const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="2"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.000"/></numFmts>
+<fonts count="3">
+<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>
+<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>
+<font><b/><sz val="13"/><name val="Calibri"/><family val="2"/></font>
+</fonts>
+<fills count="3">
+<fill><patternFill patternType="none"/></fill>
+<fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF7"/><bgColor indexed="64"/></patternFill></fill>
+</fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="10">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="2" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+function colName(i) {
+  let s = '';
+  for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+}
+const xmlEsc = s => String(s)
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// sheet = { name, rows: [[{v, f?, s?} | null]], merges: ['A1:C1'], cols: [ancho], heights: {fila0: alto}, freeze: nFilas }
+function sheetXML(sheet) {
+  let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">';
+  if (sheet.freeze) {
+    x += `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${sheet.freeze}" topLeftCell="A${sheet.freeze + 1}" ` +
+         'activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+  }
+  if (sheet.cols && sheet.cols.length) {
+    x += '<cols>' + sheet.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
+  }
+  x += '<sheetData>';
+  sheet.rows.forEach((row, r) => {
+    if (!row) return;
+    const ht = sheet.heights && sheet.heights[r] ? ` ht="${sheet.heights[r]}" customHeight="1"` : '';
+    let cells = '';
+    row.forEach((c, ci) => {
+      if (!c) return;
+      const ref = colName(ci) + (r + 1);
+      const s = c.s ? ` s="${c.s}"` : '';
+      if (c.f !== undefined) cells += `<c r="${ref}"${s}><f>${xmlEsc(c.f)}</f><v>${c.v}</v></c>`;
+      else if (typeof c.v === 'number' && Number.isFinite(c.v)) cells += `<c r="${ref}"${s}><v>${c.v}</v></c>`;
+      else if (c.v === null || c.v === undefined || c.v === '') { if (c.s) cells += `<c r="${ref}"${s}/>`; }
+      else cells += `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
+    });
+    if (cells || ht) x += `<row r="${r + 1}"${ht}>${cells}</row>`;
+  });
+  x += '</sheetData>';
+  if (sheet.merges && sheet.merges.length) {
+    x += `<mergeCells count="${sheet.merges.length}">` + sheet.merges.map(m => `<mergeCell ref="${m}"/>`).join('') + '</mergeCells>';
+  }
+  return x + '</worksheet>';
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function zipStore(entries) {          // entries: [{ name, text }]
+  const enc = new TextEncoder();
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = enc.encode(e.name), data = enc.encode(e.text), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+    h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, dosTime, true); c.setUint16(14, dosDate, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint16(30, 0, true); c.setUint16(32, 0, true); c.setUint16(34, 0, true); c.setUint16(36, 0, true);
+    c.setUint32(38, 0, true); c.setUint32(42, offset, true);
+    central.push(new Uint8Array(c.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((s, a) => s + a.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true);
+  end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true); end.setUint16(20, 0, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)],
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function buildXLSX(sheets) {
+  const n = sheets.length;
+  const entries = [
+    { name: '[Content_Types].xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
+      '</Types>' },
+    { name: '_rels/.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>' },
+    { name: 'xl/workbook.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      sheets.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') +
+      '</sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+      `<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+      '</Relationships>' },
+    { name: 'xl/styles.xml', text: STYLES_XML },
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, text: sheetXML(s) })),
+  ];
+  return zipStore(entries);
+}
+
+/* ---- Hojas del Excel ---- */
+const cell = (v, s, f) => (f === undefined ? { v, s } : { v, s, f });
+const round = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
+
+function resultsSheet(result) {
+  const rows = [], merges = [], heights = {};
+  const FIRST = 3;                                          // columna D: primera palabra
+  for (const c of result.conditions) {
+    const top = rows.length;
+    // fila del título
+    rows.push([cell(c.title, S.title)]);
+    merges.push(`A${top + 1}:C${top + 1}`);
+    // fila de palabras
+    const words = [];
+    WORDS.forEach((w, i) => {
+      const col = FIRST + 2 * i;
+      words[col] = cell(w.label, S.word);
+      words[col + 1] = cell('', S.word);
+      merges.push(`${colName(col)}${top + 2}:${colName(col + 1)}${top + 2}`);
+    });
+    rows.push(words);
+    // cabeceras
+    const head = [cell('Grupo', S.header), cell('Nº de participantes', S.header), cell('Participantes', S.header)];
+    WORDS.forEach(() => head.push(
+      cell('Media de personas que han identificado la palabra', S.header),
+      cell('Tiempo de presentación promedio (ms)', S.header)));
+    rows.push(head);
+    heights[top + 2] = 48;
+
+    const line = (name, members, cells, bold) => {
+      const r = [cell(name, bold ? S.bold : 0), cell(members.length, bold ? S.bold : 0),
+                 cell(bold ? '' : members.map(p => p.participant).join(', '))];
+      for (const x of cells) {
+        r.push(x.n ? cell(x.k / x.n, bold ? S.boldProp : S.prop, `${x.k}/${x.n}`) : cell(''));
+        r.push(x.mean === null ? cell('') : cell(round(x.mean, 2), bold ? S.boldMs : S.ms));
+      }
+      return r;
+    };
+    if (!c.rows.length) rows.push([cell('Sin datos')]);
+    for (const g of c.rows) rows.push(line(g.name, g.members, g.cells, false));
+    if (c.rows.length) rows.push(line('TOTAL', c.total.members, c.total.cells, true));
+    rows.push(null, null);
+  }
+  const cols = [18, 13, 28, ...WORDS.flatMap(() => [15, 15])];
+  return { name: 'Resultados', rows, merges, heights, cols };
+}
+
+function participantsSheet(result) {
+  const head = ['Grupo', 'Participante', 'Condición', 'Fecha'].map(h => cell(h, S.header));
+  WORDS.forEach(w => head.push(cell(`${w.label} identificada`, S.header), cell(`${w.label} punto de aislamiento (ms)`, S.header)));
+  const rows = [head];
+  for (const p of result.people) {
+    const r = [cell(p.grupo), cell(p.participant), cell(Number(p.cond)), cell(p.date)];
+    for (const w of WORDS) {
+      const x = p.words[w.num];
+      r.push(x ? cell(x.point === null ? 0 : 1) : cell(''));
+      r.push(x && x.point !== null ? cell(x.point) : cell(''));
+    }
+    rows.push(r);
+  }
+  return { name: 'Participantes', rows, heights: { 0: 32 }, freeze: 1, cols: [16, 14, 10, 22, ...WORDS.flatMap(() => [12, 12])] };
+}
+
+function responsesSheet() {
+  const head = ['Grupo', 'Participante', 'Condición', 'Fecha', 'Palabra', 'Duración (ms)', 'Respuesta', 'Acierto'].map(h => cell(h, S.header));
+  const sorted = [...trials].sort((a, b) => a.cond.localeCompare(b.cond) || natural(a.grupo, b.grupo) ||
+    natural(a.participant, b.participant) || a.num.localeCompare(b.num) || a.gate - b.gate);
+  const rows = [head, ...sorted.map(t => [
+    cell(t.grupo), cell(t.participant), cell(Number(t.cond)), cell(t.date),
+    cell(WORD_BY_NUM[t.num] ? WORD_BY_NUM[t.num].word : t.num), cell(t.gate),
+    cell(t.response), cell(isCorrect(t.num, t.response) ? 1 : 0),
+  ])];
+  return { name: 'Respuestas', rows, freeze: 1, cols: [16, 14, 10, 22, 12, 13, 22, 9] };
+}
+
+// Correlaciones: los datos por palabra arriba y, debajo, cada correlación con su fórmula de Excel
+function correlationsSheet(A) {
+  const H = h => cell(h, S.header);
+  const rows = [
+    [cell('Datos por palabra', S.title)],
+    ['Palabra', 'Categoría', 'Punto de unicidad fonético', 'Edad de adquisición (meses)', 'Frecuencia de uso', 'Frecuencia de uso (log10)',
+      'Condición 1: tiempo promedio (ms)', 'Condición 2: tiempo promedio (ms)', 'Audio más largo (ms)'].map(H),
+  ];
+  const first = rows.length + 1, last = first + A.words.length - 1;
+  A.words.forEach((w, i) => rows.push([
+    cell(w.label), cell(w.cat), cell(w.pu), cell(w.aoa), cell(w.freq), cell(Math.log10(w.freq), S.dec3, `LOG10(E${first + i})`),
+    ...w.ms.map(v => (v === null ? cell('') : cell(v, S.ms))), cell(w.longest === null ? '' : w.longest),
+  ]));
+  rows.push(null, [cell('Correlaciones con el tiempo para identificar cada palabra', S.title)],
+    ['Propiedad', 'Condición', 'Nº de palabras', 'r de Pearson', 'IC 95 % inferior', 'IC 95 % superior', 'p (Pearson)', 'rho de Spearman', 'p (Spearman)'].map(H));
+  const head2 = rows.length - 1, X = ['C', 'D', 'F', 'E'];
+  CORR_ROWS.forEach((row, ri) => A.corr[ri].forEach((c, ci) => {
+    const n = rows.length + 1, y = `${'GH'[ci]}$${first}:${'GH'[ci]}$${last}`, x = `${X[ri]}$${first}:${X[ri]}$${last}`;
+    const P = c.pearson, R = c.spearman, perfect = P && Math.abs(P.r) > 1 - 1e-12;
+    const f = (v, s, formula) => (perfect ? cell(v, s) : cell(v, s, formula));
+    rows.push([
+      cell(row.label), cell(COND_LABEL[ci]), cell(c.n, 0, `COUNT(${y})`),
+      ...(P ? [
+        cell(P.r, S.dec3, `CORREL(${x},${y})`),
+        f(P.lo, S.dec3, `TANH(ATANH(D${n})-1.959964/SQRT(C${n}-3))`),
+        f(P.hi, S.dec3, `TANH(ATANH(D${n})+1.959964/SQRT(C${n}-3))`),
+        f(P.p, S.dec3, `TDIST(ABS(D${n})*SQRT((C${n}-2)/(1-D${n}^2)),C${n}-2,2)`),
+      ] : [cell(''), cell(''), cell(''), cell('')]),
+      ...(R ? [cell(R.r, S.dec3), cell(R.p, S.dec3)] : []),
+    ]);
+  }));
+  rows.push(null, [cell('Referencia: correlación de cada propiedad con la duración del audio más largo (no depende de las respuestas)', S.title)],
+    ['Propiedad', '', 'Nº de palabras', 'r de Pearson', '', '', 'p (Pearson)'].map(H));
+  const head3 = rows.length - 1;
+  CORR_ROWS.forEach((row, ri) => {
+    const ref = A.reference[ri];
+    if (ref) rows.push([cell(row.label), null, cell(ref.n), cell(ref.r, S.dec3, `CORREL(${X[ri]}$${first}:${X[ri]}$${last},I$${first}:I$${last})`), null, null, cell(ref.p, S.dec3)]);
+  });
+  rows.push(null, [cell(ANALYSES[0].note)], [cell('Propiedades de las palabras: EsPal, https://www.bcbl.eu/databases/espal/')]);
+  return { name: 'Correlaciones', rows, heights: { 1: 48, [head2]: 32, [head3]: 32 }, cols: [34, 30, 14, 14, 14, 14, 17, 17, 14] };
+}
+
+function comparisonSheet(A) {
+  const H = h => cell(h, S.header);
+  const rows = [[cell('Comparación entre las dos condiciones', S.title)]];
+  if (!A.has[0] || !A.has[1]) rows.push([cell('Hacen falta datos de las dos condiciones.')]);
+  else {
+    rows.push(['Medida', 'Palabras', 'Condición 1 (media)', 'Condición 2 (media)', 'N condición 1', 'N condición 2', 'Diferencia (1 − 2)',
+      'IC 95 % inferior', 'IC 95 % superior', 't', 'gl', 'p', 'd de Cohen'].map(H));
+    const num = (v, s) => (v === null || v === undefined ? cell('') : cell(v, s));
+    const line = (measure, x) => {
+      const t = x.test || {};
+      rows.push([cell(measure), cell(x.label), num(x.m[0], S.ms), num(x.m[1], S.ms), cell(x.n[0]), cell(x.n[1]), num(t.diff, S.ms),
+        num(t.lo, S.ms), num(t.hi, S.ms), num(t.t, S.prop), num(t.df, S.ms), num(t.p, S.dec3), num(t.d, S.prop)]);
+    };
+    A.time.forEach(x => line('Tiempo (ms), por participantes (t de Welch)', x));
+    line('Tiempo (ms), por palabras (t relacionada)', A.items);
+    line('Palabras identificadas (%), por participantes (t de Welch)', A.identified);
+    rows.push(null, [cell(readComparison(A))]);
+  }
+  rows.push(null, [cell('Por palabra', S.title)],
+    ['Palabra', 'Categoría', 'Condición 1: tiempo promedio (ms)', 'Condición 2: tiempo promedio (ms)', 'Condición 1: identificada',
+      'Condición 2: identificada', 'Diferencia (1 − 2), ms'].map(H));
+  const head2 = rows.length - 1;
+  for (const w of A.words) {
+    const n = rows.length + 1, both = w.ms[0] !== null && w.ms[1] !== null;
+    rows.push([cell(w.label), cell(w.cat), ...w.ms.map(v => (v === null ? cell('') : cell(v, S.ms))),
+      ...w.cells.map(x => (x.n ? cell(x.k / x.n, S.prop, `${x.k}/${x.n}`) : cell(''))),
+      both ? cell(w.ms[0] - w.ms[1], S.ms, `C${n}-D${n}`) : cell('')]);
+  }
+  return { name: 'Comparación', rows, heights: { 1: 32, [head2]: 48 }, cols: [52, 20, 16, 16, 14, 14, 14, 12, 12, 9, 9, 9, 11] };
+}
+
+function workbookBlob() {
+  const result = compute(), A = analyze(result);
+  return buildXLSX([resultsSheet(result), correlationsSheet(A), comparisonSheet(A), participantsSheet(result), responsesSheet()]);
+}
+
+/* =====================================================================
+ *  Interfaz
+ * ===================================================================== */
+async function addFiles(fileList) {
+  const messages = [];
+  for (const f of fileList) {
+    if (!/\.csv$/i.test(f.name)) { messages.push(`${f.name}: no es un archivo .csv.`); continue; }
+    try { ingest(f.name, await f.text(), messages); }
+    catch (err) { messages.push(`${f.name}: no se pudo leer (${err.message}).`); }
+  }
+  refresh(messages);
+}
+
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+$('files').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+
+$('download').addEventListener('click', () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(workbookBlob());
+  a.download = `Resultados gating ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
+
+$('clear').addEventListener('click', () => {
+  trials.length = 0;
+  loadedKeys.clear();
+  nFiles = 0;
+  refresh();
+});
+
+refresh();
+
+// para depuración desde la consola
+window.resultados = { addFiles, compute, analyze, workbookBlob, trials };
+})();
+</script>
+</body>
+</html>
